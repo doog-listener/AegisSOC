@@ -192,6 +192,9 @@ async function analyzeBufferWithBackend(uint8Array, filename, mimeType) {
   const isPeMagic = hasMagicBytes(uint8Array, [0x4D, 0x5A]); // MZ
   const isPngMagic = hasMagicBytes(uint8Array, [0x89, 0x50, 0x4E, 0x47]); // PNG
   const isJpgMagic = hasMagicBytes(uint8Array, [0xFF, 0xD8, 0xFF]); // JPG
+  const isGifMagic = hasMagicBytes(uint8Array, [0x47, 0x49, 0x46, 0x38]); // GIF
+  const isBmpMagic = hasMagicBytes(uint8Array, [0x42, 0x4D]); // BMP
+  const isWebpMagic = uint8Array.length >= 12 && hasMagicBytes(uint8Array, [0x52, 0x49, 0x46, 0x46]) && hasMagicBytes(uint8Array.subarray(8), [0x57, 0x45, 0x42, 0x50]); // WebP
 
   let result;
 
@@ -207,22 +210,24 @@ async function analyzeBufferWithBackend(uint8Array, filename, mimeType) {
     } else {
       result = pdfInspection.result;
     }
-  } else if (isPeMagic || isPngMagic || isJpgMagic) {
+  } else if (isPeMagic || isPngMagic || isJpgMagic || isGifMagic || isBmpMagic || isWebpMagic) {
     // 2. PE Binary or Raster Media (including spoofed files like invoice.pdf that actually start with MZ!)
     result = await sendBytesToNeuralBackend(uint8Array, filename, mimeType);
   } else {
-    // 3. Other generic office/text files: verify no hidden MZ executable header
+    // Unknown formats are not implicitly safe: hold them for analyst review.
+    const fileExt = (filename || "").toLowerCase().split(".").pop();
+    const knownButUnsupported = ["pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "js", "ps1", "bat", "zip", "rar", "7z"].includes(fileExt);
     result = {
       filename: filename,
-      detected_format: mimeType || "Document Stream",
-      extension_spoofed: false,
+      detected_format: mimeType || "Unknown / Unsupported Format",
+      extension_spoofed: knownButUnsupported,
       threat_vector: "Magic-Byte Header Verification",
-      verdict: "CLEAN / BENIGN",
-      risk_level: "LOW",
-      confidence: 4,
+      verdict: "SUSPICIOUS / UNSUPPORTED FORMAT",
+      risk_level: "MEDIUM",
+      confidence: null,
       ai_analysis: {
-        executive_summary: `Verified non-executable document stream (${(uint8Array.length / 1024).toFixed(1)} KB) with no PE binary header.`,
-        recommended_action: "Safe to open and download."
+        executive_summary: "The attachment format is not supported by the current inspection engines. It is not marked clean.",
+        recommended_action: "Hold the attachment. Add a dedicated parser or inspect it in an isolated environment before release."
       }
     };
   }
