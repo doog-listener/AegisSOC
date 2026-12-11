@@ -11,9 +11,9 @@ from modules.router import detect_extension_spoofing, inspect_magic_bytes
 
 def make_pe32_fixture():
     data = bytearray(0x80)
-    data[:2] = b'MZ'
+    data[:2] = bytes.fromhex('4d5a')
     data[0x3C:0x40] = struct.pack('<I', 0x80)
-    data.extend(b'PE\\x00\\x00')
+    data.extend(bytes.fromhex('50450000'))
     data.extend(bytes(20))
     data.extend(struct.pack('<H', 0x10B))
     return bytes(data)
@@ -32,8 +32,8 @@ def test_pe_magic_router_requires_valid_header():
 
 
 def test_pdf_and_raster_magic_bytes_are_detected():
-    assert inspect_magic_bytes(b'%PDF-1.7\\n') ['type'] == 'pdf'
-    assert inspect_magic_bytes(b'\\x89PNG\\r\\n\\x1a\\n' + bytes(8))['type'] == 'media'
+    assert inspect_magic_bytes(bytes.fromhex('255044462d312e37'))['type'] == 'pdf'
+    assert inspect_magic_bytes(bytes.fromhex('89504e470d0a1a0a') + bytes(8))['type'] == 'media'
 
 
 def test_extension_spoof_and_double_extension_are_flagged():
