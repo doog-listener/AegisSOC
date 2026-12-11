@@ -1,4 +1,3 @@
-import asyncio
 import io
 import os
 import re
@@ -203,6 +202,14 @@ def generate_ai_soc_briefing(triage_data: dict) -> dict:
     }
 
 
+def apply_spoofing_severity(result: dict) -> dict:
+    """A content/extension mismatch must never remain a benign verdict."""
+    if result.get("extension_spoofed") and result.get("risk_level") == "LOW":
+        result["risk_level"] = "MEDIUM"
+        result["verdict"] = "SUSPICIOUS / EXTENSION SPOOFING"
+    result["ai_analysis"] = generate_ai_soc_briefing(result)
+    return result
+
 @app.get("/")
 async def serve_index():
     if os.path.exists("index.html"):
@@ -259,7 +266,7 @@ def evaluate_single_file(file_bytes: bytes, filename: str, analysis_mode: str = 
         raise ValueError("Unsupported analysis mode. Choose auto, executable, media, or document.")
 
     if selected_type == "pdf":
-        return _pdf_structural_scan(file_bytes, filename, spoofed)
+        return apply_spoofing_severity(_pdf_structural_scan(file_bytes, filename, spoofed))
 
     if selected_type == "media":
         entropy, entropy_risk = calculate_shannon_entropy(file_bytes)
@@ -295,8 +302,7 @@ def evaluate_single_file(file_bytes: bytes, filename: str, analysis_mode: str = 
                 "lsb_extracted_sample": lsb_sample,
             },
         }
-        result["ai_analysis"] = generate_ai_soc_briefing(result)
-        return result
+        return apply_spoofing_severity(result)
 
     if selected_type in ("executable", "malimg"):
         try:
@@ -340,8 +346,7 @@ def evaluate_single_file(file_bytes: bytes, filename: str, analysis_mode: str = 
                 "The 70%/80% bands are heuristic triage thresholds and are not calibrated malware probabilities."
             ),
         }
-        result["ai_analysis"] = generate_ai_soc_briefing(result)
-        return result
+        return apply_spoofing_severity(result)
 
     raise ValueError(
         f"Unsupported file content ({route['format']}). Supported formats: PE, PNG, JPEG, GIF, BMP, WebP, and PDF."
