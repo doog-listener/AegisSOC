@@ -65,14 +65,14 @@ def _pdf_structural_scan(file_bytes: bytes, filename: str, spoofed: bool) -> dic
 
     raw = file_bytes.decode("latin-1", errors="ignore")
     tokens = {
-        "javascript": bool(re.search(r"/JavaScript\\b|/JS\\b", raw)),
-        "open_action": bool(re.search(r"/OpenAction\\b", raw)),
-        "additional_action": bool(re.search(r"/AA\\b", raw)),
-        "launch": bool(re.search(r"/Launch\\b", raw)),
-        "embedded_file": bool(re.search(r"/EmbeddedFile\\b", raw)),
-        "rich_media": bool(re.search(r"/RichMedia\\b", raw)),
-        "submit_form": bool(re.search(r"/SubmitForm\\b", raw)),
-        "remote_goto": bool(re.search(r"/GoToR\\b", raw)),
+        "javascript": bool(re.search(r"/JavaScript\b|/JS\b", raw)),
+        "open_action": bool(re.search(r"/OpenAction\b", raw)),
+        "additional_action": bool(re.search(r"/AA\b", raw)),
+        "launch": bool(re.search(r"/Launch\b", raw)),
+        "embedded_file": bool(re.search(r"/EmbeddedFile\b", raw)),
+        "rich_media": bool(re.search(r"/RichMedia\b", raw)),
+        "submit_form": bool(re.search(r"/SubmitForm\b", raw)),
+        "remote_goto": bool(re.search(r"/GoToR\b", raw)),
     }
 
     markers = [name.replace("_", " ") for name, found in tokens.items() if found]
@@ -83,7 +83,7 @@ def _pdf_structural_scan(file_bytes: bytes, filename: str, spoofed: bool) -> dic
     if marker_index >= 0:
         embedded_exe = raw.rfind("MZ", max(0, marker_index - 512), marker_index) >= 0
 
-    page_count = len(re.findall(r"/Type\\s*/Page\\b", raw)) or 1
+    page_count = len(re.findall(r"/Type\s*/Page\b", raw)) or 1
     severe_combination = (
         tokens["launch"]
         or embedded_exe
