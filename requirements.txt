@@ -4,5 +4,7 @@ python-multipart
 pillow
 numpy
 matplotlib
+torch
+torchvision
 spaces
 gradio
