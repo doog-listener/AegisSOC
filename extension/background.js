@@ -182,7 +182,7 @@ async function sendBytesToNeuralBackend(uint8Array, filename, mimeType) {
   return await response.json();
 }
 
-async function analyzeBufferWithBackend(uint8Array, filename, mimeType) {
+async function analyzeBufferWithBackend(uint8Array, filename, mimeType, originalSize = uint8Array.length) {
   const fileHash = await sha256Hex(uint8Array);
   if (verdictCache.has(fileHash)) {
     return verdictCache.get(fileHash);
@@ -232,6 +232,25 @@ async function analyzeBufferWithBackend(uint8Array, filename, mimeType) {
     };
   }
 
+  const isPartialInspection = isPdfMagic
+    ? originalSize > 2 * 1024 * 1024
+    : (originalSize > MAX_UPLOAD_BYTES || originalSize > uint8Array.length);
+  const inspectedBytes = isPdfMagic
+    ? Math.min(originalSize, 2 * 1024 * 1024)
+    : Math.min(originalSize, originalSize > MAX_UPLOAD_BYTES ? SLICE_HEADER_BYTES : uint8Array.length);
+  result.inspection_coverage = {
+    original_size_bytes: originalSize,
+    inspected_bytes: inspectedBytes,
+    complete: !isPartialInspection
+  };
+  if (isPartialInspection && !isThreatResult(result)) {
+    result.risk_level = "MEDIUM";
+    result.verdict = "SUSPICIOUS / PARTIAL CONTENT INSPECTION";
+    result.ai_analysis = result.ai_analysis || {};
+    result.ai_analysis.executive_summary = (result.ai_analysis.executive_summary || "File inspection completed.") +
+      " Only a bounded portion of this attachment was inspected; the full file is not verified."; 
+    result.ai_analysis.recommended_action = "HOLD: Do not release automatically. Re-scan the complete file with an approved analysis path."; 
+  }
   verdictCache.set(fileHash, result);
   if (!isThreatResult(result) && filename) {
     approvedFilenames.add(filename.toLowerCase());
@@ -245,7 +264,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     (async () => {
       try {
         const bytes = base64ToUint8Array(message.base64Data);
-        const data = await analyzeBufferWithBackend(bytes, message.filename, message.mimeType);
+        const data = await analyzeBufferWithBackend(bytes, message.filename, message.mimeType, message.originalSize || bytes.length);
         sendResponse({ data });
       } catch (err) {
         sendResponse({ error: err.message });
