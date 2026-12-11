@@ -76,6 +76,7 @@
       }
       .aegis-card.active { display: block; }
       .aegis-card.threat { border-color: rgba(244, 63, 94, 0.85); box-shadow: 0 20px 50px rgba(0,0,0,0.9), 0 0 30px rgba(244, 63, 94, 0.35); }
+      .aegis-card.review { border-color: rgba(245, 158, 11, 0.85); box-shadow: 0 20px 50px rgba(0,0,0,0.9), 0 0 28px rgba(245, 158, 11, 0.28); }
       .aegis-card.clean { border-color: rgba(16, 185, 129, 0.75); }
       .card-header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid rgba(51, 65, 85, 0.6); padding-bottom: 10px; margin-bottom: 12px; }
       .card-title { font-size: 13px; font-weight: 700; color: #ffffff; display: flex; align-items: center; gap: 6px; }
@@ -88,6 +89,7 @@
       }
       .verdict-scanning { background: rgba(56, 189, 248, 0.12); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.3); }
       .verdict-threat { background: rgba(244, 63, 94, 0.18); color: #fb7185; border: 1px solid rgba(244, 63, 94, 0.45); }
+      .verdict-review { background: rgba(245, 158, 11, 0.16); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.42); }
       .verdict-clean { background: rgba(16, 185, 129, 0.16); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.4); }
       .summary-box { font-size: 11.5px; line-height: 1.45; color: #cbd5e1; background: rgba(2, 6, 23, 0.65); padding: 10px; border-radius: 8px; border: 1px solid rgba(30, 41, 59, 0.8); margin-bottom: 10px; }
       .btn-row { display: flex; gap: 8px; margin-top: 10px; }
@@ -204,14 +206,17 @@
     const ai = data.ai_analysis || {};
 
     if (isThreat) {
-      cardEl.className = "aegis-card active threat";
-      pillDot.style.background = "#f43f5e";
-      pillDot.style.boxShadow = "0 0 10px #f43f5e";
-      pillLabel.textContent = `🚨 Threat Blocked: ${filename}`;
-      verdictBanner.className = "verdict-banner verdict-threat";
-      verdictText.textContent = `🚨 BLOCKED: ${verdict}`;
+      const isExecutable = String(data.threat_vector || "").includes("Executable");
+      const confirmedFamilyAlert = isExecutable && (risk === "CRITICAL" || verdict.includes("MALICIOUS"));
+      const reviewOnly = !confirmedFamilyAlert;
+      cardEl.className = reviewOnly ? "aegis-card active review" : "aegis-card active threat";
+      pillDot.style.background = reviewOnly ? "#f59e0b" : "#f43f5e";
+      pillDot.style.boxShadow = reviewOnly ? "0 0 10px #f59e0b" : "0 0 10px #f43f5e";
+      pillLabel.textContent = reviewOnly ? `⚠️ Held for Review: ${filename}` : `🚨 High-Confidence Family Match: ${filename}`;
+      verdictBanner.className = reviewOnly ? "verdict-banner verdict-review" : "verdict-banner verdict-threat";
+      verdictText.textContent = reviewOnly ? `⏸ HELD FOR REVIEW: ${verdict}` : `🚨 FLAGGED: ${verdict}`;
       confidenceText.textContent = conf === null ? "Heuristic assessment • no model score" : `${conf}% model confidence`;
-      summaryBox.textContent = `${ai.executive_summary || "Malicious payload or active exploit trigger detected."} Action: ${actionContext} blocked by the browser gate.`;
+      summaryBox.textContent = `${ai.executive_summary || "The attachment triggered a static inspection policy."} Action: ${actionContext} held by the browser gate pending analyst review.`;
 
       if (blobUrl || gmailUrl) {
         window.dispatchEvent(new CustomEvent("AEGIS_BLOB_VERDICT", {
