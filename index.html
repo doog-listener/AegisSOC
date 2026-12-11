@@ -1374,8 +1374,9 @@
       const isExec = data.threat_vector && data.threat_vector.includes("Executable");
       const risk = String(data.risk_level || 'LOW').toUpperCase();
       const verdict = String(data.verdict || 'BENIGN');
-      const isCritical = risk === 'CRITICAL' || risk === 'HIGH' || verdict.includes('MALICIOUS');
-      const isSuspicious = risk === 'MEDIUM' || verdict.includes('SUSPICIOUS');
+      const isExec = String(data.threat_vector || '').includes('Executable');
+      const isCritical = isExec && (risk === 'CRITICAL' || risk === 'HIGH' || verdict.includes('MALICIOUS'));
+      const isSuspicious = risk === 'MEDIUM' || risk === 'HIGH' || verdict.includes('SUSPICIOUS') || (!isExec && risk === 'CRITICAL');
       const isSigned = verdict.includes('VERIFIED SIGNED');
 
       document.getElementById('incidentId').innerText = `Incident ID: #IR-${Math.floor(10000 + Math.random() * 90000)}-X`;
@@ -1541,8 +1542,9 @@
       tbody.innerHTML = items.map(item => {
         if (item.status === 'PROCESSED' || item.status === 'SUCCESS' || !item.error) {
           const v = String(item.verdict || 'BENIGN');
-          const isCrit = item.risk_level === 'CRITICAL' || item.risk_level === 'HIGH' || v.includes('MALICIOUS');
-          const isSusp = item.risk_level === 'MEDIUM' || v.includes('SUSPICIOUS');
+          const isExec = String(item.threat_vector || '').includes('Executable');
+          const isCrit = isExec && (item.risk_level === 'CRITICAL' || item.risk_level === 'HIGH' || v.includes('MALICIOUS'));
+          const isSusp = item.risk_level === 'MEDIUM' || item.risk_level === 'HIGH' || v.includes('SUSPICIOUS') || (!isExec && item.risk_level === 'CRITICAL');
 
           let badgeClass = "bg-emerald-500/10 text-emerald-400 border-emerald-500/30";
           if (isCrit) badgeClass = "bg-rose-500/10 text-rose-400 border-rose-500/30 shadow-[0_0_10px_rgba(244,63,94,0.2)]";
