@@ -9,12 +9,12 @@
  *    If an attachment was already scanned when opened/previewed, clicking Download saves it in 0ms!
  */
 (function () {
-  const CONSOLE_URL = "https://aegissoc.vercel.app";
+  const CONSOLE_URL = "https://aegis-soc-security.vercel.app";
 
   // Notify AegisSOC Executive Console when visited so the website shows "Shield Active"
-  if (location.hostname === "aegissoc.vercel.app" || location.hostname === "threat-detection-ui.vercel.app") {
-    document.documentElement.dataset.aegissocInstalled = "2.6.1";
-    window.dispatchEvent(new CustomEvent("AEGISSOC_EXTENSION_READY", { detail: { version: "2.6.1" } }));
+  if (location.hostname === "aegis-soc-security.vercel.app" || location.hostname === "aegissoc.vercel.app" || location.hostname === "threat-detection-ui.vercel.app") {
+    document.documentElement.dataset.aegissocInstalled = "2.7.0";
+    window.dispatchEvent(new CustomEvent("AEGISSOC_EXTENSION_READY", { detail: { version: "2.7.0" } }));
     return;
   }
 
@@ -200,7 +200,7 @@
 
     const verdict = String(data.verdict || "BENIGN").toUpperCase();
     const isThreat = isThreatVerdict(data);
-    const conf = data.confidence !== null && data.confidence !== undefined ? Math.round(data.confidence) : (isThreat ? 98 : 5);
+    const conf = data.confidence !== null && data.confidence !== undefined && Number.isFinite(Number(data.confidence)) ? Math.round(Number(data.confidence)) : null;
     const ai = data.ai_analysis || {};
 
     if (isThreat) {
@@ -210,8 +210,8 @@
       pillLabel.textContent = `🚨 Threat Blocked: ${filename}`;
       verdictBanner.className = "verdict-banner verdict-threat";
       verdictText.textContent = `🚨 BLOCKED: ${verdict}`;
-      confidenceText.textContent = `${conf}% Risk`;
-      summaryBox.textContent = `${ai.executive_summary || "Malicious payload or active exploit trigger detected."} Action: ${actionContext} blocked & quarantined.`;
+      confidenceText.textContent = conf === null ? "Heuristic assessment • no model score" : `${conf}% model confidence`;
+      summaryBox.textContent = `${ai.executive_summary || "Malicious payload or active exploit trigger detected."} Action: ${actionContext} blocked by the browser gate.`;
 
       if (blobUrl || gmailUrl) {
         window.dispatchEvent(new CustomEvent("AEGIS_BLOB_VERDICT", {
@@ -225,7 +225,7 @@
       pillLabel.textContent = `✅ Verified Clean: ${filename}`;
       verdictBanner.className = "verdict-banner verdict-clean";
       verdictText.textContent = fromCache ? `⚡ CACHED VERIFIED CLEAN` : `✅ ${verdict}`;
-      confidenceText.textContent = fromCache ? "0ms Reuse" : `${conf}% Risk`;
+      confidenceText.textContent = fromCache ? "0ms Reuse" : (conf === null ? "Heuristic assessment • no model score" : `${conf}% model confidence`);
       summaryBox.textContent = fromCache
         ? `Already verified clean during preview. Releasing "${filename}" directly to your Downloads folder without re-scanning.`
         : `${ai.executive_summary || "Inspection passed with clean structural and neural signatures."} Action: ${actionContext} released directly.`;
