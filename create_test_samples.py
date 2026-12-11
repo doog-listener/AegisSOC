@@ -25,6 +25,30 @@ noise[:, :, 0] = red.reshape((300, 300))
 Image.fromarray(noise).save("malicious_stego.png")
 print("[+] malicious_stego.png — high-entropy carrier with known LSB marker")
 
+# Vector C: minimal synthetic PDF files for the visible-token triage demonstration.
+# These fixtures are test strings only; they are not intended to exploit a PDF reader.
+clean_pdf = (
+    b"%PDF-1.4\\n"
+    b"1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\\n"
+    b"2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj\\n"
+    b"3 0 obj << /Type /Page /Parent 2 0 R >> endobj\\n"
+    b"%%EOF\\n"
+)
+with open("clean_reference.pdf", "wb") as sample_file:
+    sample_file.write(clean_pdf)
+print("[+] clean_reference.pdf — no selected active-content tokens")
+
+suspicious_pdf = (
+    b"%PDF-1.4\\n"
+    b"1 0 obj << /Type /Catalog /Pages 2 0 R /OpenAction << /S /JavaScript /JS (AEGIS_DEMO_MARKER) >> >> endobj\\n"
+    b"2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj\\n"
+    b"3 0 obj << /Type /Page /Parent 2 0 R >> endobj\\n"
+    b"%%EOF\\n"
+)
+with open("suspicious_pdf_demo.pdf", "wb") as sample_file:
+    sample_file.write(suspicious_pdf)
+print("[+] suspicious_pdf_demo.pdf — synthetic /OpenAction + /JavaScript indicator")
+
 # Vector A: inert PE-shaped test fixture. It is NOT executable malware.
 # The fixture has a valid DOS header, PE signature, COFF header, and PE32
 # Optional Header magic so the format router can validate its structure.
