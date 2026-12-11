@@ -1552,8 +1552,8 @@
             ? '<span class="text-rose-400 font-bold">⚠️ YES</span>'
             : '<span class="text-slate-400">NO</span>';
 
-          const detail = (item.malware_family && item.malware_family !== 'None (Clean or Out-of-Distribution)') ? item.malware_family : ((item.media_metrics && item.media_metrics.shannon_entropy) ? 'Entropy: ' + item.media_metrics.shannon_entropy : 'Clean Base');
-          const rawConf = item.confidence !== null && item.confidence !== undefined ? Math.round(item.confidence) : (isCrit ? 98 : 5);
+          const detail = item.malware_family || (item.shannon_entropy !== null && item.shannon_entropy !== undefined ? 'Entropy: ' + item.shannon_entropy : (item.threat_vector || 'No classification'));
+          const rawConf = item.confidence !== null && item.confidence !== undefined && Number.isFinite(Number(item.confidence)) ? Number(item.confidence).toFixed(1) + '% model confidence' : 'N/A';
 
           return `
             <tr class="hover:bg-slate-800/40 transition-colors">
