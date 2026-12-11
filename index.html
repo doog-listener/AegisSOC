@@ -1374,7 +1374,6 @@
       const isExec = data.threat_vector && data.threat_vector.includes("Executable");
       const risk = String(data.risk_level || 'LOW').toUpperCase();
       const verdict = String(data.verdict || 'BENIGN');
-      const isExec = String(data.threat_vector || '').includes('Executable');
       const isCritical = isExec && (risk === 'CRITICAL' || risk === 'HIGH' || verdict.includes('MALICIOUS'));
       const isSuspicious = risk === 'MEDIUM' || risk === 'HIGH' || verdict.includes('SUSPICIOUS') || (!isExec && risk === 'CRITICAL');
       const isSigned = verdict.includes('VERIFIED SIGNED');
