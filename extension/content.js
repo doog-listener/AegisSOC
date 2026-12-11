@@ -254,6 +254,7 @@
         type: "AEGIS_ANALYZE_FILE",
         filename,
         mimeType,
+        originalSize,
         base64Data
       },
       (response) => {
