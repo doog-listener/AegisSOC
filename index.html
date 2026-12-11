@@ -1187,11 +1187,29 @@
       }
     }
 
-    function handleQuarantine() {
-      triggerShockwave(width / 2, height / 2, 'rgba(244, 63, 94,');
-      alert("Quarantine directive broadcasted: Host execution isolated and file flagged across SOC SIEM endpoints.");
-    }
+    let lastAnalysisData = null;
 
+    function exportIncidentReport() {
+      if (!lastAnalysisData) {
+        alert("Run a scan before exporting an incident report.");
+        return;
+      }
+      const report = {
+        product: "AegisSOC",
+        exported_at: new Date().toISOString(),
+        disclaimer: "Static triage output. This export does not quarantine a file or isolate a host.",
+        analysis: lastAnalysisData
+      };
+      const blob = new Blob([JSON.stringify(report, null, 2)], { type: "application/json" });
+      const objectUrl = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = objectUrl;
+      link.download = "aegissoc-case-" + Date.now() + ".json";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(objectUrl);
+    }
 
     /* =========================================================
        5. Autonomous Triage Pipeline (with 2.0s Impact Choreography)
@@ -1352,6 +1370,7 @@
        ========================================================= */
     function renderSingleView(data, uploadedFile) {
       lastAnalysisData = data;
+      lastAnalysisData = data;
       const isExec = data.threat_vector && data.threat_vector.includes("Executable");
       const risk = String(data.risk_level || 'LOW').toUpperCase();
       const verdict = String(data.verdict || 'BENIGN');
@@ -1463,8 +1482,16 @@
       document.getElementById('metricSubtype').innerText = isExec ? data.threat_vector : `Shannon Entropy: ${data.media_metrics ? data.media_metrics.shannon_entropy : 'N/A'}`;
 
       // Rolling Counter Animation
-      const rawConfidence = data.confidence !== null && data.confidence !== undefined ? Math.round(data.confidence) : (isCritical ? 98 : 5);
-      animateRollingScore(rawConfidence, isCritical);
+      const rawConfidence = data.confidence !== null && data.confidence !== undefined ? Number(data.confidence) : null;
+      if (rawConfidence === null || !Number.isFinite(rawConfidence)) {
+        document.getElementById("metricScoreValue").innerText = "N/A";
+        document.getElementById("metricScoreNumber").innerText = "—";
+        document.getElementById("metricScoreLabel").innerText = "Heuristic assessment";
+        document.getElementById("scoreCircle").setAttribute("stroke-dasharray", "0, 100");
+      } else {
+        animateRollingScore(Math.round(rawConfidence), isCritical);
+        document.getElementById("metricScoreLabel").innerText = "Top-family confidence";
+      }
 
       // Visual Images
       const parseGradioImage = (imgData) => {
