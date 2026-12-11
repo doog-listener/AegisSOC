@@ -70,9 +70,11 @@ Generate deterministic local samples with: python create_test_samples.py
 
 - clean_reference.png — low-entropy image fixture.
 - malicious_stego.png — high-entropy image fixture with a known demonstration marker encoded in red-channel LSBs. This is a synthetic test fixture, not a real-world malware sample.
+- clean_reference.pdf — a minimal PDF fixture with no selected active-content tokens.
+- suspicious_pdf_demo.pdf — a minimal synthetic PDF containing /OpenAction and /JavaScript indicator strings; it is a static test fixture, not an exploit.
 - malicious_simulated.exe — an inert PE-shaped fixture with a valid basic PE header and synthetic data. It is not an executable malware sample and must not be described as real malware.
 
-For a repeatable live demo, scan the clean image and LSB image separately, then scan the inert PE fixture to show the PE route, family score, and Grad-CAM visualization. A model output on a synthetic PE-shaped fixture is illustrative only; it is not a measured malware-detection result.
+For a repeatable live demo, scan the clean image and LSB image separately, then scan the clean and suspicious PDF fixtures to demonstrate Vector C. Finally scan the inert PE fixture to show the PE route, family score, and Grad-CAM visualization. A model output on a synthetic PE-shaped fixture is illustrative only; it is not a measured malware-detection result.
 
 ## Run tests
 
