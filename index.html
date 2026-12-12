@@ -625,7 +625,7 @@
                 <span class="w-2 h-2 rounded-full bg-rose-500 animate-pulse"></span>
                 AI Attention Heatmap (Where Threat Was Found)
               </span>
-              <span class="text-[11px] font-mono text-slate-400">Grad-CAM Focus</span>
+              <span class="text-[11px] font-mono text-slate-400" id="analysisDetailLabel">Grad-CAM Focus</span>
             </div>
 
             <div
@@ -1522,14 +1522,33 @@
           heatmapImg.src = URL.createObjectURL(uploadedFile);
       }
 
+      const detailLabel = document.getElementById('analysisDetailLabel');
       if (!isExec && data.media_metrics) {
         document.getElementById('heatmapCardTitle').innerHTML = '<span class="w-2 h-2 rounded-full bg-sky-400 animate-pulse"></span> Media Forensics & LSB Extraction';
         document.getElementById('matrixStatusLabel').innerHTML = '<span class="material-symbols-outlined text-[16px] text-sky-400">image</span> Raster Pixel Carrier';
         document.getElementById('matrixSublabel').innerText = `Entropy ${data.media_metrics.shannon_entropy}`;
+        if (detailLabel) detailLabel.innerText = 'Pixel / LSB inspection';
+      } else if (data.document_metrics) {
+        const indicators = data.document_metrics.indicators || [];
+        const pageEstimate = data.document_metrics.page_count_estimate || 'Unknown';
+        document.getElementById('heatmapCardTitle').innerHTML = '<span class="w-2 h-2 rounded-full bg-amber-400"></span> Vector C — PDF Structural Indicators';
+        document.getElementById('matrixStatusLabel').innerHTML = '<span class="material-symbols-outlined text-[16px] text-amber-400">picture_as_pdf</span> PDF Object Scan';
+        document.getElementById('matrixSublabel').innerText = indicators.length ? indicators.join(', ') : 'No selected indicators';
+        document.getElementById('matrixDimensions').innerText = `${pageEstimate} page(s) estimated · static scan`;
+        if (detailLabel) detailLabel.innerText = 'Static PDF token inspection';
+        const placeholder = (heading, note) => {
+          const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="224" height="224"><rect width="224" height="224" fill="#080d1a"/><text x="112" y="104" text-anchor="middle" fill="#fbbf24" font-family="sans-serif" font-size="13">${heading}</text><text x="112" y="128" text-anchor="middle" fill="#94a3b8" font-family="sans-serif" font-size="9">${note}</text></svg>`;
+          return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+        };
+        matrixImg.src = placeholder('PDF STRUCTURE', 'Static token inspection');
+        heatmapImg.src = placeholder('NO GRAD-CAM', 'PDF vector has no CNN heatmap');
+        matrixImg.alt = 'PDF structural inspection placeholder';
+        heatmapImg.alt = 'Grad-CAM is not generated for PDF documents';
       } else {
         document.getElementById('heatmapCardTitle').innerHTML = '<span class="w-2 h-2 rounded-full bg-rose-500 animate-pulse"></span> AI Attention Heatmap (Where Threat Was Found)';
         document.getElementById('matrixStatusLabel').innerHTML = '<span class="material-symbols-outlined text-[16px] text-sky-400">memory</span> Spatial Byte Projection';
         document.getElementById('matrixSublabel').innerText = 'Nataraj Mapping';
+        if (detailLabel) detailLabel.innerText = 'Grad-CAM Focus';
       }
     }
 
