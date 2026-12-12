@@ -1,10 +1,14 @@
 import io
 import os
+import re
+import threading
 from typing import List
+
 from PIL import Image, UnidentifiedImageError
 from fastapi import FastAPI, UploadFile, File, Form, HTTPException
 from fastapi.responses import FileResponse, Response
 from fastapi.middleware.cors import CORSMiddleware
+from starlette.concurrency import run_in_threadpool
 
 from modules.router import inspect_magic_bytes, detect_extension_spoofing
 from modules.converter import bytes_to_matrix_image
@@ -12,145 +16,215 @@ from modules.classifier import MalwareClassifier
 from modules.explainability import generate_gradcam_base64, image_to_base64
 from modules.media_inspector import calculate_shannon_entropy, extract_lsb_text
 
-app = FastAPI(title="Multi-Vector Threat Detection Engine", version="2.4")
+
+APP_VERSION = "2.7.0"
+MAX_UPLOAD_BYTES = 20 * 1024 * 1024
+MAX_BATCH_FILES = 12
+MAX_BATCH_TOTAL_BYTES = 40 * 1024 * 1024
+MODEL_LOCK = threading.RLock()
+
+app = FastAPI(
+    title="AegisSOC Multi-Vector Threat Detection Engine",
+    version=APP_VERSION,
+    description=(
+        "Execution-free static triage for PE binaries, raster media, and PDF "
+        "structural indicators. Confidence bands are triage heuristics, not "
+        "a substitute for endpoint quarantine or dynamic analysis."
+    ),
+)
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=[
+        "https://aegis-soc-security.vercel.app",
+        "http://localhost:8000",
+        "http://127.0.0.1:8000",
+    ],
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["Content-Type"],
 )
 
-# Calibrated confidence threshold for multi-class anomaly triage (25 classes)
 classifier = MalwareClassifier(
     model_path="models/resnet50_malware_model.pth",
     classes_path="models/class_names.json",
-    confidence_threshold=0.35
+    confidence_threshold=0.70,
 )
 
 
-def check_pe_authenticode(file_bytes: bytes) -> bool:
+def _pdf_structural_scan(file_bytes: bytes, filename: str, spoofed: bool) -> dict:
+    """Inspect visible PDF object tokens without executing or rendering the PDF.
+
+    This is a conservative string-level triage heuristic. Compressed object
+    streams and obfuscated structures can evade it; a match is not proof that
+    a PDF exploit executed.
     """
-    Inspects the PE Optional Header Data Directory to verify whether the binary
-    contains an embedded Authenticode Digital Certificate (IMAGE_DIRECTORY_ENTRY_SECURITY).
-    Legitimate signed vendor software (IDEs, browsers, tools) is verified here.
-    """
-    try:
-        if len(file_bytes) < 0x40 or not file_bytes.startswith(b"MZ"):
-            return False
+    if not file_bytes.startswith(b"%PDF-"):
+        raise ValueError("The selected document does not contain a valid PDF header.")
 
-        # Read e_lfanew (PE Header offset at 0x3C)
-        pe_offset = int.from_bytes(file_bytes[0x3C:0x40], byteorder="little")
-        if len(file_bytes) < pe_offset + 28 or file_bytes[pe_offset:pe_offset + 4] != b"PE\x00\x00":
-            return False
+    raw = file_bytes.decode("latin-1", errors="ignore")
+    tokens = {
+        "javascript": bool(re.search(r"/JavaScript\b|/JS\b", raw)),
+        "open_action": bool(re.search(r"/OpenAction\b", raw)),
+        "additional_action": bool(re.search(r"/AA\b", raw)),
+        "launch": bool(re.search(r"/Launch\b", raw)),
+        "embedded_file": bool(re.search(r"/EmbeddedFile\b", raw)),
+        "rich_media": bool(re.search(r"/RichMedia\b", raw)),
+        "submit_form": bool(re.search(r"/SubmitForm\b", raw)),
+        "remote_goto": bool(re.search(r"/GoToR\b", raw)),
+    }
 
-        # Machine type and Magic in Optional Header (Offset 24 from PE start)
-        magic = int.from_bytes(file_bytes[pe_offset + 24:pe_offset + 26], byteorder="little")
+    markers = [name.replace("_", " ") for name, found in tokens.items() if found]
+    auto_open = tokens["open_action"] or tokens["additional_action"]
 
-        # PE32 (0x10B) vs PE32+ / 64-bit (0x20B)
-        if magic == 0x10B:
-            security_dir_offset = pe_offset + 24 + 128
-        elif magic == 0x20B:
-            security_dir_offset = pe_offset + 24 + 144
-        else:
-            return False
+    embedded_exe = False
+    marker_index = raw.find("This program cannot be run")
+    if marker_index >= 0:
+        embedded_exe = raw.rfind("MZ", max(0, marker_index - 512), marker_index) >= 0
 
-        if len(file_bytes) < security_dir_offset + 8:
-            return False
+    page_count = len(re.findall(r"/Type\s*/Page\b", raw)) or 1
+    severe_combination = (
+        tokens["launch"]
+        or embedded_exe
+        or (auto_open and (tokens["javascript"] or tokens["embedded_file"]))
+    )
 
-        cert_va = int.from_bytes(file_bytes[security_dir_offset:security_dir_offset + 4], byteorder="little")
-        cert_size = int.from_bytes(file_bytes[security_dir_offset + 4:security_dir_offset + 8], byteorder="little")
+    if severe_combination:
+        risk, verdict = "CRITICAL", "SUSPICIOUS PDF — ACTIVE PAYLOAD INDICATORS"
+    elif markers:
+        risk, verdict = "MEDIUM", "SUSPICIOUS PDF — STRUCTURAL INDICATORS"
+    else:
+        risk, verdict = "LOW", "NO HIGH-RISK PDF TOKENS FOUND"
 
-        return cert_va > 0 and cert_size > 0
-    except Exception:
-        return False
+    result = {
+        "threat_vector": "Vector C (PDF Structural Inspection)",
+        "filename": filename,
+        "detected_format": "PDF Document",
+        "extension_spoofed": spoofed,
+        "verdict": verdict,
+        "risk_level": risk,
+        "malware_family": None,
+        "closest_match_family": None,
+        "confidence": None,
+        "binary_matrix_base64": None,
+        "gradcam_heatmap_base64": None,
+        "media_metrics": None,
+        "document_metrics": {
+            "page_count_estimate": page_count,
+            "indicators": markers,
+            "embedded_executable_marker": embedded_exe,
+            "inspection_scope": "Visible PDF tokens only; compressed/obfuscated objects may not be inspected.",
+        },
+    }
+    result["ai_analysis"] = generate_ai_soc_briefing(result)
+    return result
 
 
 def generate_ai_soc_briefing(triage_data: dict) -> dict:
-    """
-    Synthesizes multi-vector telemetry into a concise SOC Analyst Briefing
-    and actionable Incident Response (IR) prescription.
-    """
     vector = triage_data.get("threat_vector", "")
     risk = triage_data.get("risk_level", "LOW")
-    verdict = triage_data.get("verdict", "")
     spoofed = triage_data.get("extension_spoofed", False)
-
-    analysis_points = []
-    recommended_action = ""
+    points = []
+    action = "Hold for analyst review."
 
     if "Executable" in vector:
-        family = triage_data.get("malware_family")
-        confidence = triage_data.get("confidence", 0.0)
+        family = triage_data.get("malware_family") or "unknown family"
+        confidence = triage_data.get("confidence")
+        confidence_text = f"{confidence}% top-family confidence" if confidence is not None else "no model confidence available"
 
-        if risk in ["CRITICAL", "HIGH"]:
-            analysis_points.append(
-                f"Static binary visualization identified spatial texture signatures matching the '{family}' family with {confidence}% confidence."
+        if risk == "CRITICAL":
+            points.append(
+                f"The ResNet-50 family classifier produced a high-confidence match to '{family}' ({confidence_text})."
             )
-            analysis_points.append(
-                "Grad-CAM backpropagation reveals dense gradient activations localized in the executable's payload sections, indicating non-standard packed routines."
+            points.append(
+                "Grad-CAM highlights image regions that contributed to the model's family score; it is an attribution map, not proof of malicious code."
             )
-            recommended_action = "QUARANTINE: Isolate host endpoint, block associated hashes at network firewall perimeter, and ingest binary into deep sandbox."
-        elif risk == "MEDIUM" or "SUSPICIOUS" in verdict:
-            analysis_points.append(
-                f"Elevated heuristic anomaly detected: Byte matrix texture matches the signature profile of malware family '{family}' with {confidence}% confidence."
+            action = (
+                "RECOMMENDED: Isolate the sample in a controlled analysis environment, preserve its hash, "
+                "and escalate for independent endpoint and sandbox verification."
             )
-            analysis_points.append(
-                "Grad-CAM attention backpropagation reveals localized gradient concentrations over internal execution blocks."
+        elif risk == "MEDIUM":
+            points.append(
+                f"The executable is in the manual-review band with a top-family score of {confidence_text}."
             )
-            recommended_action = "ESCALATE: Restrict host binary execution, flag hash in SOC SIEM, and route sample to secondary sandbox for dynamic detonation."
-        elif "VERIFIED SIGNED" in verdict:
-            analysis_points.append(
-                "Authenticode digital signature verified valid. PE certificate table structure confirms trusted vendor origin."
-            )
-            recommended_action = "ALLOWLIST: Low security risk. Binary cleared for standard developer execution."
+            action = "RECOMMENDED: Do not execute; verify provenance and obtain a second detection signal."
         else:
-            analysis_points.append(
-                f"Binary features fall below the malicious activation threshold ({confidence}% confidence). Grayscale matrix exhibits standard section distributions."
+            points.append(
+                f"The model did not exceed its 70% family-confidence triage threshold ({confidence_text})."
             )
-            recommended_action = "MONITOR: Low anomalous risk. File exhibits baseline Windows PE telemetry."
-
-    else:  # Auxiliary Media
+            points.append(
+                "This is BENIGN / UNKNOWN triage, not a cryptographic guarantee that the executable is safe."
+            )
+            action = "RECOMMENDED: Treat as unclassified; verify source and use standard endpoint protection."
+    elif "PDF" in vector:
+        metrics = triage_data.get("document_metrics") or {}
+        indicators = metrics.get("indicators") or []
+        if risk == "CRITICAL":
+            points.append("The PDF contains high-risk active-content or embedded-executable indicators.")
+            action = "RECOMMENDED: Hold the document, do not open it, and escalate for isolated PDF analysis."
+        elif risk == "MEDIUM":
+            points.append("The PDF contains potentially active or externally linked structural indicators: " + ", ".join(indicators) + ".")
+            action = "RECOMMENDED: Hold for analyst review and verify the sender before opening."
+        else:
+            points.append("No high-risk PDF tokens were found in the visible document bytes.")
+            points.append("This limited string-level scan cannot rule out compressed or obfuscated PDF content.")
+            action = "RECOMMENDED: Use normal document security controls; this scan alone is not a safety guarantee."
+    else:
         metrics = triage_data.get("media_metrics") or {}
         entropy = metrics.get("shannon_entropy", 0.0)
         lsb = metrics.get("lsb_extracted_sample", "")
-
         if risk == "HIGH":
-            analysis_points.append(
-                f"Abnormal Shannon entropy detected ({entropy} bits/byte). Uncompressed pixel distribution indicates cryptographic compression or an encrypted steganographic carrier."
+            points.append(
+                f"The image's grayscale pixel entropy is unusually high ({entropy} bits/pixel). "
+                "This can occur in compressed, noisy, encrypted, or steganographic content."
             )
-            if lsb and lsb != "N/A (Non-image / Raw byte structure)":
-                analysis_points.append(f"Spatial-domain LSB sampling extracted suspicious embedded character patterns: '{lsb[:40]}...'")
-            recommended_action = "PURGE: Reject media payload at email/web gateway. Inspect perimeter egress logs for potential covert channel exfiltration."
+            action = "RECOMMENDED: Hold the image for manual inspection and corroborate with a steganalysis tool."
+        elif risk == "MEDIUM":
+            points.append(
+                f"The image's grayscale pixel entropy is elevated ({entropy} bits/pixel); this is a heuristic signal, not a malware verdict."
+            )
+            action = "RECOMMENDED: Inspect the source and review the LSB sample before release."
         else:
-            analysis_points.append(
-                f"Pixel-level Shannon entropy ({entropy}) remains within normal distribution for standard raster media. LSB bitplanes exhibit uniform visual noise."
+            points.append(
+                f"The image's grayscale pixel entropy is {entropy} bits/pixel, below the configured inspection threshold."
             )
-            recommended_action = "PASS: File demonstrates authentic image encoding with no detected hidden payloads."
-
+            action = "RECOMMENDED: No high-entropy indicator was detected; retain standard attachment precautions."
+        if lsb and lsb != "No readable LSB text in sampled pixels.":
+            points.append(f"Sampled red-channel LSB output (not validated as a payload): '{lsb[:60]}'.")
+    
     if spoofed:
-        analysis_points.insert(0, "CRITICAL EVASION ATTEMPT: Magic-byte inspection detected a mismatch between MIME header and declared file extension.")
+        points.insert(0, "ALERT: The file extension does not agree with its detected content type.")
 
     return {
-        "executive_summary": " ".join(analysis_points),
-        "recommended_action": recommended_action,
-        "threat_severity": risk
+        "executive_summary": " ".join(points),
+        "recommended_action": action,
+        "threat_severity": risk,
     }
 
+
+def apply_spoofing_severity(result: dict) -> dict:
+    """A content/extension mismatch must never remain a benign verdict."""
+    if result.get("extension_spoofed") and result.get("risk_level") == "LOW":
+        result["risk_level"] = "MEDIUM"
+        result["verdict"] = "SUSPICIOUS / EXTENSION SPOOFING"
+    result["ai_analysis"] = generate_ai_soc_briefing(result)
+    return result
 
 @app.get("/")
 async def serve_index():
-    """Serves the dashboard directly when accessing http://127.0.0.1:8000/"""
     if os.path.exists("index.html"):
         return FileResponse("index.html")
-    elif os.path.exists(os.path.join("frontend", "index.html")):
-        return FileResponse(os.path.join("frontend", "index.html"))
     return {
         "status": "online",
-        "service": "Multi-Vector Threat Detection Engine",
-        "docs": "/docs"
+        "service": "AegisSOC Multi-Vector Threat Detection Engine",
+        "version": APP_VERSION,
+        "docs": "/docs",
     }
+
+
+@app.get("/health")
+async def health():
+    return {"status": "ok", "service": "AegisSOC", "version": APP_VERSION}
 
 
 @app.get("/favicon.ico", include_in_schema=False)
@@ -158,210 +232,226 @@ async def favicon():
     return Response(status_code=204)
 
 
-async def evaluate_single_file(file_bytes: bytes, filename: str, analysis_mode: str = "auto") -> dict:
-    """Core triage pipeline shared between single-file and batch ingestion."""
-    router_info = inspect_magic_bytes(file_bytes)
-    is_spoofed = detect_extension_spoofing(filename, router_info["type"])
+def evaluate_single_file(file_bytes: bytes, filename: str, analysis_mode: str = "auto") -> dict:
+    """Run one bounded, zero-execution triage operation."""
+    if not file_bytes:
+        raise ValueError("Empty file uploaded.")
 
-    # Determine execution vector
-    run_as_executable = (
-        analysis_mode == "executable"
-        or (analysis_mode == "auto" and (router_info["type"] == "executable" or filename.lower().endswith(('.exe', '.dll', '.bin'))))
+    route = inspect_magic_bytes(file_bytes)
+    spoofed = detect_extension_spoofing(filename, route["type"])
+
+    malimg_hint = any(
+        family in (filename or "").lower()
+        for family in ("allaple", "yuner", "instantaccess", "vb.at", "lolyda", "fakerean", "c2lop")
     )
 
-    # -------------------------------------------------------------
-    # Vector A: Executable Binary Analysis
-    # -------------------------------------------------------------
-    if run_as_executable:
-        is_signed = check_pe_authenticode(file_bytes)
+    if analysis_mode == "auto":
+        selected_type = route["type"]
+    elif analysis_mode == "executable":
+        if route["type"] == "media" and malimg_hint:
+            selected_type = "malimg"
+        elif route["type"] == "executable":
+            selected_type = "executable"
+        else:
+            raise ValueError("Vector A requires a valid PE file (MZ + PE header). Use Auto-Detect for this file.")
+    elif analysis_mode == "media":
+        if route["type"] != "media":
+            raise ValueError("Vector B requires a supported PNG, JPEG, GIF, BMP, or WebP image.")
+        selected_type = "media"
+    elif analysis_mode == "document":
+        if route["type"] != "pdf":
+            raise ValueError("Vector C requires a PDF document with a %PDF header.")
+        selected_type = "pdf"
+    else:
+        raise ValueError("Unsupported analysis mode. Choose auto, executable, media, or document.")
 
-        try:
-            # If the user uploaded an image explicitly from the MalImg dataset (named after classes)
-            # or if it's already a square grayscale matrix, treat it as an image input.
-            # Otherwise, map the raw file bytes into a byte texture matrix to avoid visual feature hallucinations.
-            is_malimg_sample = any(f.lower() in filename.lower() for f in ["allaple", "yuner", "instantaccess", "vb.at", "lolyda", "fakerean", "c2lop"])
-            
-            if router_info["type"] == "media" and is_malimg_sample:
-                matrix_img = Image.open(io.BytesIO(file_bytes)).convert('RGB')
-            else:
-                matrix_img = bytes_to_matrix_image(file_bytes)
-        except Exception as e:
-            raise ValueError(f"Binary matrix conversion error: {str(e)}")
+    if selected_type == "pdf":
+        return apply_spoofing_severity(_pdf_structural_scan(file_bytes, filename, spoofed))
 
-        matrix_b64 = image_to_base64(matrix_img.resize((224, 224)))
+    if selected_type == "media":
+        entropy, entropy_risk = calculate_shannon_entropy(file_bytes)
+        lsb_sample = extract_lsb_text(file_bytes)
+        with Image.open(io.BytesIO(file_bytes)) as source:
+            source.load()
+            media_image = source.convert("RGB")
+        media_image = media_image.resize((224, 224))
+        media_b64 = image_to_base64(media_image)
 
-        # Verified digital signature guardrail
-        if is_signed:
-            result_payload = {
-                "threat_vector": "Executable Binary Analysis",
-                "filename": filename,
-                "detected_format": router_info["format"],
-                "extension_spoofed": is_spoofed,
-                "verdict": "BENIGN / VERIFIED SIGNED SOFTWARE",
-                "risk_level": "LOW",
-                "malware_family": "None (Authenticode Digitally Signed)",
-                "closest_match_family": "N/A (Trusted Vendor / Certificate Valid)",
-                "confidence": 100.0,
-                "binary_matrix_base64": f"data:image/png;base64,{matrix_b64}",
-                "gradcam_heatmap_base64": f"data:image/png;base64,{matrix_b64}",
-                "media_metrics": None
-            }
-            result_payload["ai_analysis"] = generate_ai_soc_briefing(result_payload)
-            return result_payload
+        if entropy_risk.startswith("HIGH"):
+            risk, verdict = "HIGH", "HIGH-ENTROPY MEDIA — INSPECT"
+        elif entropy_risk.startswith("MEDIUM"):
+            risk, verdict = "MEDIUM", "SUSPICIOUS MEDIA — REVIEW"
+        else:
+            risk, verdict = "LOW", "BENIGN MEDIA — NO HIGH-ENTROPY INDICATOR"
 
-        # ResNet-50 inference and Grad-CAM explainability
-        result = classifier.predict(matrix_img)
-        gradcam_b64 = generate_gradcam_base64(classifier, result["tensor"], result["pred_idx"], matrix_img)
-
-        detected_family = result["family"]
-        if detected_family == "BENIGN / UNKNOWN" and result["verdict"] == "SUSPICIOUS":
-            detected_family = result.get("closest_match_family", result["family"])
-
-        result_payload = {
-            "threat_vector": "Executable Binary Analysis",
+        result = {
+            "threat_vector": "Vector B (Auxiliary Media Inspection)",
             "filename": filename,
-            "detected_format": router_info["format"],
-            "extension_spoofed": is_spoofed,
-            "verdict": result["verdict"],
-            "risk_level": result["risk_level"],
-            "malware_family": detected_family,
-            "closest_match_family": result["family"],
-            "confidence": round(result["confidence"], 2),
-            "binary_matrix_base64": f"data:image/png;base64,{matrix_b64}",
-            "gradcam_heatmap_base64": f"data:image/png;base64,{gradcam_b64}",
-            "media_metrics": None
-        }
-        result_payload["ai_analysis"] = generate_ai_soc_briefing(result_payload)
-        return result_payload
-
-    # -------------------------------------------------------------
-    # Vector B: Auxiliary Media Inspection
-    # -------------------------------------------------------------
-    elif analysis_mode == "media" or router_info["type"] == "media":
-        entropy, risk = calculate_shannon_entropy(file_bytes)
-
-        try:
-            lsb_sample = extract_lsb_text(file_bytes)
-        except Exception:
-            lsb_sample = "N/A (Non-image / Raw byte structure)"
-
-        try:
-            media_img = Image.open(io.BytesIO(file_bytes)).convert('RGB')
-        except UnidentifiedImageError:
-            media_img = bytes_to_matrix_image(file_bytes)
-
-        media_b64 = image_to_base64(media_img.resize((224, 224)))
-        verdict = "MALICIOUS / STEGO EMBEDDED" if risk.startswith("HIGH") else "BENIGN MEDIA"
-
-        result_payload = {
-            "threat_vector": "Auxiliary Media Inspection",
-            "filename": filename,
-            "detected_format": router_info["format"],
-            "extension_spoofed": is_spoofed,
+            "detected_format": route["format"],
+            "extension_spoofed": spoofed,
             "verdict": verdict,
-            "risk_level": "HIGH" if "MALICIOUS" in verdict else "LOW",
+            "risk_level": risk,
             "malware_family": None,
+            "closest_match_family": None,
             "confidence": None,
             "binary_matrix_base64": f"data:image/png;base64,{media_b64}",
             "gradcam_heatmap_base64": None,
             "media_metrics": {
                 "shannon_entropy": round(entropy, 4),
-                "entropy_risk": risk,
-                "lsb_extracted_sample": lsb_sample
-            }
+                "entropy_risk": entropy_risk,
+                "lsb_extracted_sample": lsb_sample,
+            },
         }
-        result_payload["ai_analysis"] = generate_ai_soc_briefing(result_payload)
-        return result_payload
+        return apply_spoofing_severity(result)
 
-    else:
-        raise ValueError("Unsupported file format.")
+    if selected_type in ("executable", "malimg"):
+        try:
+            if selected_type == "malimg":
+                with Image.open(io.BytesIO(file_bytes)) as source:
+                    source.load()
+                    matrix_image = source.convert("RGB")
+            else:
+                matrix_image = bytes_to_matrix_image(file_bytes)
+        except (UnidentifiedImageError, OSError) as exc:
+            raise ValueError(f"Unable to construct a binary texture image: {exc}") from exc
+
+        matrix_b64 = image_to_base64(matrix_image.resize((224, 224)))
+        try:
+            # Model forward/backward hooks share a single model instance. Lock both
+            # calls as one unit so concurrent requests cannot cross-contaminate CAMs.
+            with MODEL_LOCK:
+                prediction = classifier.predict(matrix_image)
+                heatmap_b64 = generate_gradcam_base64(
+                    classifier, prediction["tensor"], prediction["pred_idx"], matrix_image
+                )
+        except Exception as exc:
+            raise RuntimeError(f"Model inference or Grad-CAM failed: {type(exc).__name__}: {exc}") from exc
+
+        detected_family = prediction["family"]
+        result = {
+            "threat_vector": "Executable Binary Analysis",
+            "filename": filename,
+            "detected_format": route["format"] if selected_type != "malimg" else "MalImg Raster Sample",
+            "extension_spoofed": spoofed,
+            "verdict": prediction["verdict"],
+            "risk_level": prediction["risk_level"],
+            "malware_family": detected_family,
+            "closest_match_family": detected_family,
+            "confidence": round(prediction["confidence"], 2),
+            "binary_matrix_base64": f"data:image/png;base64,{matrix_b64}",
+            "gradcam_heatmap_base64": f"data:image/png;base64,{heatmap_b64}",
+            "media_metrics": None,
+            "triage_note": (
+                "The score is the model's top softmax family confidence. "
+                "The 70%/80% bands are heuristic triage thresholds and are not calibrated malware probabilities."
+            ),
+        }
+        return apply_spoofing_severity(result)
+
+    raise ValueError(
+        f"Unsupported file content ({route['format']}). Supported formats: PE, PNG, JPEG, GIF, BMP, WebP, and PDF."
+    )
 
 
-# -------------------------------------------------------------
-# Endpoints
-# -------------------------------------------------------------
+async def read_limited_upload(upload: UploadFile, limit: int = MAX_UPLOAD_BYTES) -> bytes:
+    content = await upload.read(limit + 1)
+    if len(content) > limit:
+        raise HTTPException(
+            status_code=413,
+            detail=f"File exceeds the {limit // (1024 * 1024)} MB upload limit.",
+        )
+    return content
+
+
 @app.post("/api/analyze")
 async def analyze_file(
     file: UploadFile = File(...),
-    analysis_mode: str = Form("auto")
+    analysis_mode: str = Form("auto"),
 ):
-    file_bytes = await file.read()
+    file_bytes = await read_limited_upload(file)
     if not file_bytes:
         raise HTTPException(status_code=400, detail="Empty file uploaded.")
 
     try:
-        return await evaluate_single_file(file_bytes, file.filename or "unknown_file", analysis_mode)
-    except ValueError as ve:
-        raise HTTPException(status_code=415, detail=str(ve))
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Analysis failed: {str(e)}")
+        return await run_in_threadpool(
+            evaluate_single_file,
+            file_bytes,
+            file.filename or "unknown_file",
+            analysis_mode,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=415, detail=str(exc))
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Analysis failed: {type(exc).__name__}: {exc}")
 
 
 @app.post("/api/analyze/batch")
 async def analyze_batch(
     files: List[UploadFile] = File(...),
-    analysis_mode: str = Form("auto")
+    analysis_mode: str = Form("auto"),
 ):
-    """Asynchronous batch endpoint for concurrent multi-file triage."""
     if not files:
         raise HTTPException(status_code=400, detail="No files uploaded.")
+    if len(files) > MAX_BATCH_FILES:
+        raise HTTPException(status_code=413, detail=f"Batch limit is {MAX_BATCH_FILES} files.")
 
-    batch_summary = []
-
+    batch_data = []
+    total_bytes = 0
     for uploaded_file in files:
-        fname = uploaded_file.filename or "unknown_target"
+        filename = uploaded_file.filename or "unknown_target"
         try:
-            file_bytes = await uploaded_file.read()
+            file_bytes = await read_limited_upload(uploaded_file)
+            total_bytes += len(file_bytes)
+            if total_bytes > MAX_BATCH_TOTAL_BYTES:
+                raise HTTPException(
+                    status_code=413,
+                    detail=f"Combined batch size exceeds {MAX_BATCH_TOTAL_BYTES // (1024 * 1024)} MB.",
+                )
             if not file_bytes:
-                batch_summary.append({
-                    "filename": fname,
-                    "status": "SKIPPED",
-                    "detected_format": "Empty Payload",
-                    "extension_spoofed": False,
-                    "verdict": "SKIPPED",
-                    "risk_level": "LOW",
-                    "malware_family": None,
-                    "confidence": "N/A",
-                    "shannon_entropy": "N/A",
-                    "error": "Empty file uploaded."
-                })
-                continue
+                raise ValueError("Empty file uploaded.")
 
-            result = await evaluate_single_file(
-                file_bytes=file_bytes,
-                filename=fname,
-                analysis_mode=analysis_mode
+            result = await run_in_threadpool(
+                evaluate_single_file, file_bytes, filename, analysis_mode
+            )
+            metrics = result.get("media_metrics") or {}
+            batch_data.append(
+                {
+                    "filename": result["filename"],
+                    "status": "PROCESSED",
+                    "threat_vector": result["threat_vector"],
+                    "detected_format": result["detected_format"],
+                    "extension_spoofed": result["extension_spoofed"],
+                    "verdict": result["verdict"],
+                    "risk_level": result["risk_level"],
+                    "malware_family": result["malware_family"],
+                    "confidence": result["confidence"],
+                    "shannon_entropy": metrics.get("shannon_entropy"),
+                    "error": None,
+                }
+            )
+        except HTTPException:
+            raise
+        except Exception as exc:
+            batch_data.append(
+                {
+                    "filename": filename,
+                    "status": "FAILED",
+                    "detected_format": "Not analyzed",
+                    "extension_spoofed": False,
+                    "verdict": "NOT ANALYZED",
+                    "risk_level": "UNKNOWN",
+                    "malware_family": None,
+                    "confidence": None,
+                    "shannon_entropy": None,
+                    "error": f"{type(exc).__name__}: {exc}",
+                }
             )
 
-            batch_summary.append({
-                "filename": result["filename"],
-                "status": "PROCESSED",
-                "threat_vector": result["threat_vector"],
-                "detected_format": result["detected_format"],
-                "extension_spoofed": result["extension_spoofed"],
-                "verdict": result["verdict"],
-                "risk_level": result["risk_level"],
-                "malware_family": result["malware_family"],
-                "confidence": f"{result['confidence']}%" if result["confidence"] is not None else "N/A",
-                "shannon_entropy": result["media_metrics"]["shannon_entropy"] if result["media_metrics"] else "N/A",
-                "error": None
-            })
-
-        except Exception as err:
-            batch_summary.append({
-                "filename": fname,
-                "status": "FAILED",
-                "detected_format": "Unsupported Format",
-                "extension_spoofed": False,
-                "verdict": "FAILED",
-                "risk_level": "UNKNOWN",
-                "malware_family": None,
-                "confidence": "N/A",
-                "shannon_entropy": "N/A",
-                "error": str(err)
-            })
-
     return {
-        "total_files_analyzed": len(batch_summary),
-        "batch_triage_results": batch_summary
+        "total_files_analyzed": len(batch_data),
+        "processed_files": sum(1 for item in batch_data if item["status"] == "PROCESSED"),
+        "failed_files": sum(1 for item in batch_data if item["status"] == "FAILED"),
+        "batch_triage_results": batch_data,
     }
