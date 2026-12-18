@@ -255,7 +255,10 @@
     const isCritical = risk === "HIGH" || risk === "CRITICAL";
     const conf = data.confidence !== null && data.confidence !== undefined && Number.isFinite(Number(data.confidence)) ? Math.round(Number(data.confidence)) : null;
     const ai = data.ai_analysis || {};
-    const canOfferPdfOverride = isPdf && !isCritical && Boolean(blobUrl || gmailUrl || sourceUrl || base64Data);
+    const containsEmbeddedExecutable = data.document_metrics?.embedded_executable_marker === true ||
+      String(data.threat_vector || "").toLowerCase().includes("executable");
+    const canOfferPdfOverride = isPdf && !isCritical && !data.extension_spoofed &&
+      !containsEmbeddedExecutable && Boolean(blobUrl || gmailUrl || sourceUrl || base64Data);
     pendingPdfOverride = canOfferPdfOverride ? { filename, blobUrl, gmailUrl, sourceUrl: sourceUrl || gmailUrl, base64Data, mimeType } : null;
     downloadUnverifiedBtn.hidden = !canOfferPdfOverride;
 
