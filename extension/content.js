@@ -1,5 +1,5 @@
 /**
- * AegisSOC Edge Interceptor v2.6 — Isolated Content Script & Closed Shadow DOM HUD (content.js)
+ * AegisSOC Edge Interceptor v2.8 — Isolated Content Script & Closed Shadow DOM HUD (content.js)
  * Fixes all 3 reported issues:
  * 1. Direct Download (No New Tab): Downloads inside Gmail's Preview Modal or attachment cards save
  *    directly via verified Blob anchors instead of opening a new browser tab.
@@ -10,11 +10,12 @@
  */
 (function () {
   const CONSOLE_URL = "https://aegis-soc-security.vercel.app";
+  const POLICY = globalThis.AegisPolicy;
 
   // Notify AegisSOC Executive Console when visited so the website shows "Shield Active"
   if (location.hostname === "aegis-soc-security.vercel.app" || location.hostname === "aegissoc.vercel.app" || location.hostname === "threat-detection-ui.vercel.app") {
-    document.documentElement.dataset.aegissocInstalled = "2.7.0";
-    window.dispatchEvent(new CustomEvent("AEGISSOC_EXTENSION_READY", { detail: { version: "2.7.0" } }));
+    document.documentElement.dataset.aegissocInstalled = "2.8.0";
+    window.dispatchEvent(new CustomEvent("AEGISSOC_EXTENSION_READY", { detail: { version: "2.8.0" } }));
     return;
   }
 
@@ -109,7 +110,7 @@
 
     <div class="aegis-card" id="aegisCard">
       <div class="card-header">
-        <div class="card-title">🛡️ AegisSOC Edge Interceptor v2.6</div>
+        <div class="card-title">🛡️ AegisSOC Edge Interceptor v2.8</div>
         <button class="close-btn" id="closeCardBtn">✕</button>
       </div>
       <div class="meta-row" id="fileMetaRow">Monitoring WhatsApp Web & Gmail attachments...</div>
@@ -131,7 +132,7 @@
 
     <div class="aegis-pill" id="aegisPill">
       <span class="pulse-dot" id="pillDot"></span>
-      <span id="pillLabel">AegisSOC Shield Active</span>
+      <span id="pillLabel">AegisSOC Inspection Ready</span>
     </div>
   `;
 
@@ -184,9 +185,7 @@
   }
 
   function isThreatVerdict(data) {
-    const risk = String(data.risk_level || "LOW").toUpperCase();
-    const verdict = String(data.verdict || "BENIGN").toUpperCase();
-    return risk === "CRITICAL" || risk === "HIGH" || verdict.includes("MALICIOUS") || verdict.includes("SUSPICIOUS");
+    return !POLICY || !POLICY.isAutoReleaseEligible(data);
   }
 
   function renderVerdictUI(filename, data, options = {}) {
@@ -200,14 +199,15 @@
       fromCache = false
     } = options;
 
-    const verdict = String(data.verdict || "BENIGN").toUpperCase();
+    const verdict = String(data.verdict || "UNKNOWN").toUpperCase();
+    const risk = String(data.risk_level || "UNKNOWN").toUpperCase();
     const isThreat = isThreatVerdict(data);
     const conf = data.confidence !== null && data.confidence !== undefined && Number.isFinite(Number(data.confidence)) ? Math.round(Number(data.confidence)) : null;
     const ai = data.ai_analysis || {};
 
     if (isThreat) {
       const isExecutable = String(data.threat_vector || "").includes("Executable");
-      const confirmedFamilyAlert = isExecutable && (risk === "CRITICAL" || verdict.includes("MALICIOUS"));
+      const confirmedFamilyAlert = isExecutable && (risk === "HIGH" || risk === "CRITICAL");
       const reviewOnly = !confirmedFamilyAlert;
       cardEl.className = reviewOnly ? "aegis-card active review" : "aegis-card active threat";
       pillDot.style.background = reviewOnly ? "#f59e0b" : "#f43f5e";
@@ -227,13 +227,11 @@
       cardEl.className = "aegis-card active clean";
       pillDot.style.background = "#10b981";
       pillDot.style.boxShadow = "0 0 8px #10b981";
-      pillLabel.textContent = `✅ Verified Clean: ${filename}`;
+      pillLabel.textContent = `No configured indicators: ${filename}`;
       verdictBanner.className = "verdict-banner verdict-clean";
-      verdictText.textContent = fromCache ? `⚡ CACHED VERIFIED CLEAN` : `✅ ${verdict}`;
+      verdictText.textContent = fromCache ? `⚡ REUSED PRIOR RESULT` : `NO CONFIGURED INDICATORS`;
       confidenceText.textContent = fromCache ? "0ms Reuse" : (conf === null ? "Heuristic assessment • no model score" : `${conf}% model confidence`);
-      summaryBox.textContent = fromCache
-        ? `Already verified clean during preview. Releasing "${filename}" directly to your Downloads folder without re-scanning.`
-        : `${ai.executive_summary || "Inspection passed with clean structural and neural signatures."} Action: ${actionContext} released directly.`;
+      summaryBox.textContent = `${ai.executive_summary || "No configured indicator was found in the completed inspection."} This result is not a guarantee that the file is safe. Action: ${actionContext} may proceed under the configured low-risk media policy.`;
 
       window.dispatchEvent(new CustomEvent("AEGIS_BLOB_VERDICT", {
         detail: {
@@ -370,14 +368,14 @@
       badge.style.background = "rgba(136, 19, 55, 0.96)";
       badge.style.color = "#fda4af";
       badge.style.border = "1px solid #f43f5e";
-      badge.textContent = labelText || "🚨 QUARANTINED";
+      badge.textContent = labelText || "⏸ HELD FOR REVIEW";
       cardNode.style.outline = "2px solid #f43f5e";
       cardNode.style.filter = "grayscale(60%)";
     } else if (state === "ALLOW") {
       badge.style.background = "rgba(6, 78, 59, 0.95)";
       badge.style.color = "#6ee7b7";
       badge.style.border = "1px solid #10b981";
-      badge.textContent = labelText || "✅ VERIFIED CLEAN";
+      badge.textContent = labelText || "NO CONFIGURED INDICATORS";
       cardNode.style.outline = "2px solid #10b981";
     } else {
       badge.style.background = "rgba(15, 23, 42, 0.88)";
@@ -465,7 +463,7 @@
         if (cardNode) {
           if (isClean) {
             cardNode.dataset.aegisVerdict = "ALLOW";
-            paintGmailCardBadge(cardNode, "ALLOW", "✅ VERIFIED CLEAN");
+            paintGmailCardBadge(cardNode, "ALLOW", "NO CONFIGURED INDICATORS");
             if (!isDownloadButton && clickedTarget) {
               setTimeout(() => {
                 clickedTarget.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, view: window }));
@@ -475,7 +473,7 @@
             }
           } else {
             cardNode.dataset.aegisVerdict = "BLOCK";
-            paintGmailCardBadge(cardNode, "BLOCK", "🚨 MALICIOUS // BLOCKED");
+            paintGmailCardBadge(cardNode, "BLOCK", "⏸ HELD FOR REVIEW");
           }
         }
       }
@@ -493,7 +491,7 @@
             if (sessionAttachmentCache.has(key)) {
               const cached = sessionAttachmentCache.get(key);
               card.dataset.aegisVerdict = cached.isClean ? "ALLOW" : "BLOCK";
-              paintGmailCardBadge(card, cached.isClean ? "ALLOW" : "BLOCK", cached.isClean ? "✅ VERIFIED CLEAN" : "🚨 MALICIOUS // BLOCKED");
+              paintGmailCardBadge(card, cached.isClean ? "ALLOW" : "BLOCK", cached.isClean ? "NO CONFIGURED INDICATORS" : "⏸ HELD FOR REVIEW");
               return;
             }
           }
@@ -575,8 +573,8 @@
           if (e.type === "click" || e.type === "mousedown") {
             cardEl.className = "aegis-card active threat";
             verdictBanner.className = "verdict-banner verdict-threat";
-            verdictText.textContent = "🚨 QUARANTINED ATTACHMENT";
-            summaryBox.textContent = "This attachment failed AegisSOC inspection. Opening and downloading are permanently blocked.";
+            verdictText.textContent = "⏸ HELD FOR REVIEW ATTACHMENT";
+            summaryBox.textContent = "This attachment was not approved for automatic release. AegisSOC did not approve automatic release. Use an independent analysis path before opening.";
           }
           return;
         }

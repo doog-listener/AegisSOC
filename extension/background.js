@@ -1,5 +1,7 @@
+importScripts("policy.js");
+
 /**
- * AegisSOC Edge Interceptor v2.6 — Service Worker (background.js)
+ * AegisSOC Edge Interceptor v2.8 — Service Worker (background.js)
  * Features:
  * 1. Hybrid Inspection Pipeline:
  *    - Magic-Byte Header Inspector (catches spoofed extensions like malware.exe renamed to invoice.pdf)
@@ -14,8 +16,24 @@ const MAX_UPLOAD_BYTES = 4 * 1024 * 1024;
 const SLICE_HEADER_BYTES = 256 * 1024;
 
 const verdictCache = new Map();
-const approvedDownloadUrls = new Set();
-const approvedFilenames = new Set();
+const approvedDownloadUrls = new Map();
+const APPROVAL_TTL_MS = 2 * 60 * 1000;
+
+function approveDownloadUrl(url) {
+  if (!url || !/^https?:\/\//i.test(url)) return;
+  approvedDownloadUrls.set(url, Date.now() + APPROVAL_TTL_MS);
+}
+
+function isDownloadUrlApproved(url) {
+  if (!url) return false;
+  const expiresAt = approvedDownloadUrls.get(url);
+  if (!expiresAt) return false;
+  if (expiresAt <= Date.now()) {
+    approvedDownloadUrls.delete(url);
+    return false;
+  }
+  return true;
+}
 
 function base64ToUint8Array(base64) {
   const binaryString = atob(base64);
@@ -42,10 +60,8 @@ async function sha256Hex(uint8Array) {
     .join("");
 }
 
-function isThreatResult(data) {
-  const risk = String(data.risk_level || "LOW").toUpperCase();
-  const verdict = String(data.verdict || "BENIGN").toUpperCase();
-  return risk === "CRITICAL" || risk === "HIGH" || verdict.includes("MALICIOUS") || verdict.includes("SUSPICIOUS");
+function requiresReview(data) {
+  return !globalThis.AegisPolicy || !globalThis.AegisPolicy.isAutoReleaseEligible(data);
 }
 
 function hasMagicBytes(bytes, sig) {
@@ -62,104 +78,61 @@ function hasMagicBytes(bytes, sig) {
  * and checks whether a Windows PE executable (MZ) is embedded inside the PDF stream.
  */
 function inspectPdfBuffer(uint8Array, filename) {
-  // Decode up to first 2MB of PDF structure as Latin-1 to preserve raw byte offsets
-  const scanLen = Math.min(uint8Array.length, 2 * 1024 * 1024);
+  // Bounded visible-byte scan only; compressed object streams are not decoded.
+  const scanLimit = 2 * 1024 * 1024;
+  const scanLen = Math.min(uint8Array.length, scanLimit);
   let rawText = "";
   const chunk = 0x8000;
   for (let i = 0; i < scanLen; i += chunk) {
     rawText += String.fromCharCode.apply(null, uint8Array.subarray(i, Math.min(i + chunk, scanLen)));
   }
-
-  // Check if an embedded Windows PE executable ("MZ" + "This program cannot be run" or "PE  ") is hidden inside
   const peMarkerIdx = rawText.indexOf("This program cannot be run");
   if (peMarkerIdx !== -1) {
     const mzSearchStart = Math.max(0, peMarkerIdx - 512);
     const mzIdx = rawText.lastIndexOf("MZ", peMarkerIdx);
-    if (mzIdx >= mzSearchStart) {
-      return {
-        hasEmbeddedExe: true,
-        embeddedExeOffset: mzIdx
-      };
-    }
+    if (mzIdx >= mzSearchStart) return { hasEmbeddedExe: true, embeddedExeOffset: mzIdx };
   }
-
-  const highRiskTokens = [
-    { token: "/Launch", desc: "External command/executable launch action (/Launch)" },
-    { token: "/JavaScript", desc: "Embedded JavaScript execution dictionary (/JavaScript)" },
-    { token: "/JS", desc: "Embedded compact JavaScript trigger (/JS)" },
-    { token: "/RichMedia", desc: "Embedded Flash/RichMedia exploit container (/RichMedia)" },
-    { token: "/EmbeddedFile", desc: "Embedded file attachment stream (/EmbeddedFile)" },
-    { token: "/SubmitForm", desc: "External data exfiltration form trigger (/SubmitForm)" },
-    { token: "/GoToR", desc: "Remote file/SMB NTLM hash leak trigger (/GoToR)" }
-  ];
-
-  const autoExecTokens = ["/OpenAction", "/AA"];
-
-  const foundHighRisk = highRiskTokens.filter(item => rawText.includes(item.token));
-  const foundAutoExec = autoExecTokens.filter(tok => rawText.includes(tok));
-
-  // Count pages roughly to gauge document complexity
-  const pageMatches = rawText.match(/\/Type\s*\/Page /g);
+  const tokens = ["/Launch", "/JavaScript", "/JS", "/RichMedia", "/EmbeddedFile", "/SubmitForm", "/GoToR"];
+  const autoActions = ["/OpenAction", "/AA"];
+  const found = tokens.filter(token => rawText.includes(token));
+  const foundAuto = autoActions.filter(token => rawText.includes(token));
+  const pageMatches = rawText.match(/\/Type\s*\/Page\b/g);
   const pageCount = pageMatches ? pageMatches.length : 1;
-
-  if (foundHighRisk.length > 0 && (foundAutoExec.length > 0 || foundHighRisk.some(t => t.token === "/Launch" || t.token === "/EmbeddedFile"))) {
-    const reasons = foundHighRisk.map(r => r.desc).join("; ");
-    return {
-      hasEmbeddedExe: false,
-      result: {
-        filename: filename,
-        detected_format: "PDF Document (Weaponized Active Triggers)",
-        extension_spoofed: false,
-        threat_vector: "Vector C (PDF Structural & Active-Payload Inspection)",
-        verdict: "MALICIOUS PDF PAYLOAD",
-        risk_level: "CRITICAL",
-        confidence: 96,
-        ai_analysis: {
-          executive_summary: `Weaponized PDF detected (${pageCount} page(s)): ${reasons}${foundAutoExec.length ? " combined with automatic execution on open (" + foundAutoExec.join(", ") + ")" : ""}.`,
-          recommended_action: "Quarantine immediately. Do not open in a PDF viewer."
-        }
-      }
-    };
+  const severe = found.includes("/Launch") || (foundAuto.length > 0 &&
+    (found.includes("/JavaScript") || found.includes("/JS") || found.includes("/EmbeddedFile")));
+  let risk = "UNKNOWN";
+  let verdict = "NO SELECTED PDF TOKENS FOUND — REVIEW REQUIRED";
+  let summary = "No selected indicators were found in the visible PDF bytes. Compressed or obfuscated object streams are not decoded, so this document remains unverified.";
+  let action = "HOLD: Complete full-object PDF analysis or independent review before release.";
+  if (severe) {
+    risk = "CRITICAL";
+    verdict = "HIGH-RISK PDF STRUCTURAL INDICATORS";
+    summary = "The PDF contains a high-risk combination of selected active-content indicators. This is a structural signal, not proof that an exploit executed.";
+    action = "HOLD: Do not open; escalate for full PDF object analysis in an isolated workflow.";
+  } else if (found.length > 0 || foundAuto.length > 0) {
+    risk = "MEDIUM";
+    verdict = "PDF STRUCTURAL INDICATORS — REVIEW";
+    summary = "The PDF contains selected structural indicators: " + found.concat(foundAuto).join(", ") + ".";
+    action = "HOLD: Verify sender and inspect the document with a full-object PDF parser.";
   }
-
-  if (foundHighRisk.length > 0) {
-    const reasons = foundHighRisk.map(r => r.desc).join("; ");
-    return {
-      hasEmbeddedExe: false,
-      result: {
-        filename: filename,
-        detected_format: "PDF Document (Active Script/URI Trigger)",
-        extension_spoofed: false,
-        threat_vector: "Vector C (PDF Structural & Active-Payload Inspection)",
-        verdict: "SUSPICIOUS PDF DOCUMENT",
-        risk_level: "MEDIUM",
-        confidence: 74,
-        ai_analysis: {
-          executive_summary: `PDF contains active scripting or external action triggers: ${reasons}.`,
-          recommended_action: "Hold and verify sender authenticity before opening."
-        }
-      }
-    };
-  }
-
   return {
     hasEmbeddedExe: false,
     result: {
       filename: filename,
-      detected_format: `PDF Document (${pageCount} page${pageCount > 1 ? "s" : ""})`,
+      detected_format: "PDF Document",
       extension_spoofed: false,
-      threat_vector: "Vector C (PDF Structural & Active-Payload Inspection)",
-      verdict: "CLEAN / BENIGN",
-      risk_level: "LOW",
-      confidence: 3,
-      ai_analysis: {
-        executive_summary: `Verified valid %PDF header (${pageCount} page${pageCount > 1 ? "s" : ""}) with zero embedded executables, launch actions, or malicious JavaScript triggers.`,
-        recommended_action: "Safe to open and download."
-      }
+      threat_vector: "Vector C (PDF Structural Inspection)",
+      verdict: verdict,
+      risk_level: risk,
+      confidence: null,
+      automatic_release_eligible: false,
+      triage_status: "REVIEW_REQUIRED",
+      inspection_coverage: { original_size_bytes: uint8Array.length, inspected_bytes: scanLen, complete: uint8Array.length <= scanLimit, method: "bounded visible-byte token scan" },
+      document_metrics: { page_count_estimate: pageCount, indicators: found.concat(foundAuto), full_object_scan: false, inspection_scope: "Visible PDF bytes only; compressed/obfuscated object streams are not decoded." },
+      ai_analysis: { executive_summary: summary, recommended_action: action, threat_severity: risk }
     }
   };
 }
-
 async function sendBytesToNeuralBackend(uint8Array, filename, mimeType) {
   const uploadBytes = uint8Array.length > MAX_UPLOAD_BYTES
     ? uint8Array.subarray(0, SLICE_HEADER_BYTES)
@@ -243,18 +216,17 @@ async function analyzeBufferWithBackend(uint8Array, filename, mimeType, original
     inspected_bytes: inspectedBytes,
     complete: !isPartialInspection
   };
-  if (isPartialInspection && !isThreatResult(result)) {
-    result.risk_level = "MEDIUM";
-    result.verdict = "SUSPICIOUS / PARTIAL CONTENT INSPECTION";
+  if (isPartialInspection && String(result.risk_level || "").toUpperCase() === "LOW") {
+    result.risk_level = "UNKNOWN";
+    result.verdict = "UNKNOWN / PARTIAL CONTENT INSPECTION";
+    result.automatic_release_eligible = false;
+    result.triage_status = "REVIEW_REQUIRED";
     result.ai_analysis = result.ai_analysis || {};
-    result.ai_analysis.executive_summary = (result.ai_analysis.executive_summary || "File inspection completed.") +
+    result.ai_analysis.executive_summary = (result.ai_analysis.executive_summary || "Inspection completed.") +
       " Only a bounded portion of this attachment was inspected; the full file is not verified."; 
-    result.ai_analysis.recommended_action = "HOLD: Do not release automatically. Re-scan the complete file with an approved analysis path."; 
+    result.ai_analysis.recommended_action = "HOLD: Do not release automatically. Re-scan the complete file through a supported full-content path."; 
   }
   verdictCache.set(fileHash, result);
-  if (!isThreatResult(result) && filename) {
-    approvedFilenames.add(filename.toLowerCase());
-  }
   return result;
 }
 
@@ -295,9 +267,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         }
 
         const data = await analyzeBufferWithBackend(bytes, resolvedFilename, contentType);
-        if (!isThreatResult(data)) {
-          approvedDownloadUrls.add(message.url);
-          if (res.url) approvedDownloadUrls.add(res.url);
+        if (globalThis.AegisPolicy && globalThis.AegisPolicy.isAutoReleaseEligible(data)) {
+          approveDownloadUrl(message.url);
+          if (res.url) approveDownloadUrl(res.url);
         }
 
         const base64Data = bytes.length <= 25 * 1024 * 1024 ? uint8ArrayToBase64(bytes) : null;
@@ -333,9 +305,8 @@ chrome.downloads.onDeterminingFilename.addListener((downloadItem) => {
   }
 
   if (
-    approvedDownloadUrls.has(url) ||
-    approvedDownloadUrls.has(finalUrl) ||
-    approvedFilenames.has(fname.toLowerCase())
+    isDownloadUrlApproved(url) ||
+    isDownloadUrlApproved(finalUrl)
   ) {
     return;
   }
@@ -367,13 +338,13 @@ chrome.downloads.onDeterminingFilename.addListener((downloadItem) => {
       const mimeType = res.headers.get("content-type") || downloadItem.mime || "application/octet-stream";
 
       const verdictData = await analyzeBufferWithBackend(bytes, fname, mimeType);
-      if (!isThreatResult(verdictData)) {
+      if (!requiresReview(verdictData)) {
         approvedDownloadUrls.add(url);
         approvedDownloadUrls.add(finalUrl);
       }
 
       if (activeTab) {
-        const base64Data = !isThreatResult(verdictData) && bytes.length <= 25 * 1024 * 1024
+        const base64Data = globalThis.AegisPolicy && globalThis.AegisPolicy.isAutoReleaseEligible(verdictData) && bytes.length <= 25 * 1024 * 1024
           ? uint8ArrayToBase64(bytes)
           : null;
         chrome.tabs.sendMessage(activeTab.id, {
