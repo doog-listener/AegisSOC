@@ -239,7 +239,8 @@ async function analyzeBufferWithBackend(uint8Array, filename, mimeType, original
   }
 
   const isLocallyCompleteMedia = result.analysis_source === "local-browser" &&
-    result.inspection_coverage && result.inspection_coverage.complete === true;
+    result.inspection_coverage && result.inspection_coverage.complete === true &&
+    originalSize <= uint8Array.length;
   const isPartialInspection = isPdfMagic
     ? originalSize > 2 * 1024 * 1024
     : (!isLocallyCompleteMedia && (originalSize > MAX_UPLOAD_BYTES || originalSize > uint8Array.length));
