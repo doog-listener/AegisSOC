@@ -1,105 +1,79 @@
-# AegisSOC — Multi-Vector Threat Detection Engine
+# AegisSOC — Multi-Vector File Inspection Prototype
 
-AegisSOC is a research prototype for execution-free static triage of Windows PE binaries, raster images, and PDF documents. It combines a ResNet-50 malware-family classifier with Grad-CAM attribution, image entropy and red-channel LSB sampling, PDF token inspection, and a browser attachment gate for Gmail and WhatsApp Web.
+AegisSOC is a research prototype for static triage of Windows PE binaries, raster images, and PDF documents, with a Manifest V3 browser extension for supported Gmail and WhatsApp Web attachment flows.
 
-> Research prototype notice: AegisSOC is not a replacement for commercial endpoint protection, sandbox detonation, or a production SOC response platform. A LOW result is not a guarantee that a file is safe. The project does not remotely isolate a host or quarantine files on an endpoint.
+> **Important:** AegisSOC is not a production endpoint-protection product. It does not detonate malware, quarantine files at operating-system level, isolate endpoints, or guarantee that a file is safe. A low-risk/no-indicator result means only that the configured checks did not raise an alert in the inspected content.
 
-## Inspection vectors
+## What is implemented
 
-### Vector A — PE binary family triage
-
-- The router validates the DOS MZ header, PE signature, and PE32 / PE32+ Optional Header magic.
-- The first 256 KiB of the ordered byte stream is projected to a grayscale image using a fixed width of 256 pixels, zero-padding only the last row, then resized to 224 × 224 for model inference.
-- A fine-tuned ResNet-50 predicts one of the 25 MalImg family labels.
-- Grad-CAM over the final residual block provides a spatial attribution overlay for the predicted family.
-- Operational confidence bands: 80% or higher = high-confidence family match / critical triage; 70% to below 80% = suspicious / manual review; below 70% = benign / unknown triage.
-
-The displayed percentage is the model's top softmax family confidence. It is not a calibrated probability that the file is malicious. The thresholds are triage heuristics and should be calibrated on a representative benign and malicious validation set before operational use.
+### Vector A — PE binary-family triage
+- Validates the DOS MZ header, PE signature, and PE32 / PE32+ Optional Header magic.
+- Projects up to the first 256 KiB of ordered bytes into a fixed-width 256-pixel grayscale image and resizes it for inference.
+- Runs a fine-tuned ResNet-50 classifier over 25 closed-set MalImg family labels.
+- Generates Grad-CAM attribution over the final residual block.
+- Uses the model's top softmax family score as a triage signal, not as a calibrated probability of maliciousness.
+- PE-family outputs are never eligible for automatic browser release; unknown and partial projections require analyst review.
 
 ### Vector B — Raster media inspection
-
-- PNG, JPEG, GIF, BMP, and WebP files are identified using content signatures.
-- Shannon entropy is calculated over the uncompressed grayscale pixel distribution.
-- Configured heuristic bands: below 6.8 = low; 6.8–7.5 = moderate; above 7.5 = high entropy.
-- The first 2,048 red-channel least-significant bits are sampled and reconstructed as printable ASCII where possible.
-
-High entropy and readable LSB text are indicators for analyst review, not proof of steganography or malware. Normal compressed images can also have high entropy.
+- Supports PNG, JPEG, GIF, BMP, and WebP signatures.
+- Calculates Shannon entropy over the decoded grayscale pixel distribution.
+- Samples up to 2,048 red-channel LSBs for printable text.
+- Entropy and readable LSB samples are heuristic indicators, not proof of malware or steganography.
+- Only a complete low-risk media inspection with no extension mismatch and no readable LSB sample is eligible for the prototype's low-risk release policy. That is not a guarantee of safety.
 
 ### Vector C — PDF structural triage
+- Inspects visible PDF bytes for selected tokens such as /JavaScript, /JS, /OpenAction, /AA, /Launch, /EmbeddedFile, /RichMedia, /SubmitForm, and /GoToR.
+- The scanner does not decode every filter, parse all compressed object streams, render the document, or emulate a PDF viewer.
+- PDF results remain on hold for further review, including when no selected tokens are found. A clean string scan is not proof that a PDF is safe.
 
-The web API and browser extension inspect visible PDF bytes for selected indicators such as /JavaScript, /OpenAction, /AA, /Launch, /EmbeddedFile, /RichMedia, /SubmitForm, and /GoToR.
-
-Important limitation: This is a bounded string-level scan. It does not unpack or interpret all compressed PDF object streams, decode every filter, render the document, or emulate a PDF viewer. A clean result means no selected indicator was found in the inspected visible bytes; it does not prove the PDF is safe.
-
-## Browser attachment extension
-
-The Manifest V3 extension targets Gmail and WhatsApp Web. It checks attachment magic bytes, requests supported scans from the AegisSOC API, holds unsupported or partially inspected attachments for review, and exposes an analyst status pill.
-
-The extension is a browser-level prototype. It does not provide operating-system quarantine, endpoint isolation, or enterprise-wide SIEM enforcement. Files larger than the configured scan caps may be only partially inspected and are marked for manual review rather than automatically trusted.
+### Browser extension
+- Manifest V3 source is in the extension directory.
+- Targets supported attachment flows on Gmail and WhatsApp Web.
+- Uses a shared fail-closed policy: only a backend result explicitly marked eligible, low risk, complete, and without a content/extension mismatch can be automatically released.
+- Unsupported, unknown, spoofed, partial, PE-classifier, and PDF string-scan outcomes are held for review.
+- Browser DOM changes, permissions, attachment delivery method, service-worker lifecycle, and file-size caps can affect coverage. The extension does not catch every download path.
 
 ## Architecture
-
-- Frontend: static HTML, CSS, and JavaScript dashboard in index.html, deployable on Vercel.
-- API: FastAPI application in main.py with /api/analyze, /api/analyze/batch, and /health.
-- Model: PyTorch / Torchvision ResNet-50 and the trained checkpoint under models/.
-- Forensics: Pillow, NumPy, byte-signature router, entropy and LSB sampler.
-- Extension: Manifest V3 source under extension/.
+- Dashboard: static HTML/CSS/JavaScript in index.html.
+- API: FastAPI in main.py, with /api/analyze, /api/analyze/batch, and /health.
+- Model: PyTorch / Torchvision ResNet-50 and checkpoint under models/.
+- Inspection modules: modules/.
+- Edge extension: extension/.
+- Tests: tests/; CI validates Python syntax/tests, extension syntax/policy, dashboard inline JavaScript, and packages a versioned Edge extension artifact.
 
 ## Run locally
+1. Clone the repository and enter the project directory.
+2. Create and activate a Python virtual environment.
+3. Install dependencies with python -m pip install -r requirements.txt.
+4. Start the API and dashboard with uvicorn main:app --reload --port 8000.
+5. Open http://127.0.0.1:8000, API docs at /docs, or health at /health.
 
-1. Clone the repository: git clone https://github.com/doog-listener/AegisSOC.git
-2. Change to the project directory: cd AegisSOC
-3. Create and activate a virtual environment:
-   - Windows PowerShell: python -m venv .venv and .venv\Scripts\Activate.ps1
-   - macOS / Linux: python3 -m venv .venv and source .venv/bin/activate
-4. Install dependencies: python -m pip install --upgrade pip and pip install -r requirements.txt
-5. Start the API and dashboard: uvicorn main:app --reload --port 8000
+Run tests with python -m pytest -q and node --test tests/extension-policy.test.cjs.
+The extension can be loaded unpacked from the extension directory in Edge developer mode for local testing. Do not submit or publish a candidate until the browser integration matrix has passed.
 
-Open the dashboard at http://127.0.0.1:8000, the Swagger docs at http://127.0.0.1:8000/docs, or the API health endpoint at http://127.0.0.1:8000/health.
+## Controlled demonstration samples
+Generate deterministic fixtures with python create_test_samples.py.
+- clean_reference.png: low-entropy image fixture.
+- malicious_stego.png: synthetic high-entropy image containing a known demo marker in red-channel LSBs; not real malware.
+- clean_reference.pdf: minimal PDF fixture with no selected tokens; not proof of safety.
+- suspicious_pdf_demo.pdf: synthetic PDF containing selected active-content strings; not an exploit.
+- malicious_simulated.exe: inert PE-shaped synthetic fixture; not executable malware and not a measured malware-detection result.
 
-### API routes
+Use these samples to demonstrate what each inspection vector reports. Clearly identify synthetic samples during investor or customer demonstrations.
 
-- POST /api/analyze — one upload; form fields: file and analysis_mode (auto, executable, media, or document).
-- POST /api/analyze/batch — multiple uploads under the files field.
-- Maximum single file size: 20 MiB.
-- Batch cap: 12 files and 40 MiB combined.
+## Evaluation before performance claims
+Before publishing detection-rate or accuracy claims, evaluate on a held-out dataset containing benign files, known malware families, unseen families, packed binaries, and representative formats. Report macro-F1, weighted-F1, per-family precision/recall, confusion matrix, false-positive/false-negative rates, calibration, and p50/p95 inference latency. Do not infer these metrics from synthetic fixtures.
 
-## Controlled demo samples
+## Production-readiness requirements
+The prototype still needs a verified deployment configuration for API authentication, abuse controls, upload retention/logging, monitoring, dependency/model provenance, browser compatibility, and formal security testing. CORS restrictions are not API authentication. An in-process concurrency cap is not a production rate-limit or identity layer. Review hosting-provider logs and retention settings before making zero-retention or confidentiality claims.
 
-Generate deterministic local samples with: python create_test_samples.py
+## Edge package release
+The GitHub Actions quality workflow creates a ZIP as a workflow artifact named aegissoc-edge-v2.8.0. Download and manually inspect that artifact before submitting it to Microsoft Partner Center. The currently published Store release must not be described as version 2.8.0 until Partner Center confirms publication.
 
-- clean_reference.png — low-entropy image fixture.
-- malicious_stego.png — high-entropy image fixture with a known demonstration marker encoded in red-channel LSBs. This is a synthetic test fixture, not a real-world malware sample.
-- clean_reference.pdf — a minimal PDF fixture with no selected active-content tokens.
-- suspicious_pdf_demo.pdf — a minimal synthetic PDF containing /OpenAction and /JavaScript indicator strings; it is a static test fixture, not an exploit.
-- malicious_simulated.exe — an inert PE-shaped fixture with a valid basic PE header and synthetic data. It is not an executable malware sample and must not be described as real malware.
+## License and third-party materials
+No license file or verified license grant for all model weights and datasets was found in the repository during this review. Confirm source-code, model-checkpoint, and dataset redistribution rights before adding a license badge or distributing the weights.
 
-For a repeatable live demo, scan the clean image and LSB image separately, then scan the clean and suspicious PDF fixtures to demonstrate Vector C. Finally scan the inert PE fixture to show the PE route, family score, and Grad-CAM visualization. A model output on a synthetic PE-shaped fixture is illustrative only; it is not a measured malware-detection result.
-
-## Run tests
-
-Install pytest with python -m pip install pytest, then run pytest -q.
-
-The GitHub Actions quality workflow checks Python compilation, unit tests, extension JavaScript syntax, and the dashboard inline JavaScript.
-
-## Security and evaluation notes
-
-- Files are inspected as data; this application does not intentionally execute uploaded binaries.
-- A PE-family prediction is not a malware verdict by itself. The family classifier was trained on a closed set and may not generalize to unknown families, benign PE files, or packed binaries.
-- Softmax confidence is not calibrated; the 70% / 80% policy requires validation and threshold tuning on an appropriate benign and malicious corpus.
-- Report macro-F1, weighted-F1, per-family precision / recall, confusion matrix, ROC / false-positive rates, and inference latency before making performance claims.
-- PDF scanning is limited to selected visible tokens; compressed or obfuscated structures may evade it.
-- Entropy and LSB sampling are heuristic indicators and can produce false positives / false negatives.
-- Browser attachment interception depends on site DOM behavior and browser permissions; it is not a guarantee that every download path can be intercepted.
-- Unsupported formats and partial scans are held for manual review instead of automatically marked clean.
-
-## Live deployment
-
-- Frontend: https://aegis-soc-security.vercel.app
+## Project links
+- Dashboard: https://aegis-soc-security.vercel.app/
 - Repository: https://github.com/doog-listener/AegisSOC
-
-The deployed frontend and API must be version-aligned. Confirm the dashboard API status indicator and run a test upload after every deployment.
-
-## License
-
-MIT License. See LICENSE if present in the repository.
+- Microsoft Edge Add-ons listing: https://microsoftedge.microsoft.com/addons/detail/dkkddhfhppmokijklebaipfbpofeidce
