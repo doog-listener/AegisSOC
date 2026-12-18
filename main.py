@@ -16,7 +16,7 @@ from modules.router import inspect_magic_bytes, detect_extension_spoofing
 from modules.converter import bytes_to_matrix_image
 from modules.classifier import MalwareClassifier
 from modules.explainability import generate_gradcam_base64, image_to_base64
-from modules.media_inspector import calculate_shannon_entropy, extract_lsb_text, inspect_raster_image
+from modules.media_inspector import inspect_raster_image
 
 
 APP_VERSION = "2.8.0"
