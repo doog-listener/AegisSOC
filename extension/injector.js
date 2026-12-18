@@ -110,7 +110,7 @@
     const { blobUrl, filename, action } = event.detail || {};
     if (!blobUrl) return;
 
-    if (action === "ALLOW") {
+    if (action === "ALLOW" || action === "USER_OVERRIDE") {
       approvedBlobUrls.add(blobUrl);
       const tempAnchor = document.createElement("a");
       tempAnchor.href = blobUrl;
