@@ -46,7 +46,26 @@ jobs:
           node --check /tmp/aegissoc-inline-0.js
           node --check /tmp/aegissoc-inline-1.js
       - name: Package Edge extension candidate
-        run: zip -r aegissoc-edge-v2.8.0.zip extension
+        run: |
+          cd extension
+          zip -r ../aegissoc-edge-v2.8.0.zip .
+      - name: Validate Edge extension package root
+        run: |
+          python - <<'PY'
+          import json
+          import zipfile
+
+          with zipfile.ZipFile("aegissoc-edge-v2.8.0.zip") as archive:
+              names = set(archive.namelist())
+              assert "manifest.json" in names, "manifest.json must be at the ZIP root"
+              assert "background.js" in names, "background.js must be at the ZIP root"
+              assert "content.js" in names, "content.js must be at the ZIP root"
+              assert "injector.js" in names, "injector.js must be at the ZIP root"
+              assert "policy.js" in names, "policy.js must be at the ZIP root"
+              manifest = json.loads(archive.read("manifest.json"))
+              assert manifest.get("manifest_version") == 3, "Expected Manifest V3"
+              assert manifest.get("version") == "2.8.0", "Unexpected extension version"
+          PY
       - name: Upload Edge extension package
         uses: actions/upload-artifact@v4
         with:
