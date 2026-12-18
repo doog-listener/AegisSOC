@@ -1,4 +1,4 @@
-importScripts("policy.js");
+importScripts("policy.js", "media-inspector.js");
 
 /**
  * AegisSOC Edge Interceptor v2.8 — Service Worker (background.js)
@@ -27,12 +27,30 @@ function approveDownloadUrl(url) {
 function isDownloadUrlApproved(url) {
   if (!url) return false;
   const expiresAt = approvedDownloadUrls.get(url);
-  if (!expiresAt) return false;
-  if (expiresAt <= Date.now()) {
+  if (!expiresAt || expiresAt <= Date.now()) {
     approvedDownloadUrls.delete(url);
     return false;
   }
+  // A user approval is single-use and short-lived.
+  approvedDownloadUrls.delete(url);
   return true;
+}
+
+function sanitizeDownloadFilename(filename) {
+  const safe = String(filename || "unverified.pdf").split(/[\\/]/).pop()
+    .replace(/[<>:"|?*\\x00-\\x1F]/g, "_").slice(0, 180);
+  return safe || "unverified.pdf";
+}
+
+function isSupportedAttachmentUrl(rawUrl) {
+  try {
+    const url = new URL(rawUrl);
+    return url.protocol === "https:" &&
+      (url.hostname === "mail.google.com" || url.hostname === "googleusercontent.com" ||
+       url.hostname.endsWith(".googleusercontent.com"));
+  } catch (error) {
+    return false;
+  }
 }
 
 function base64ToUint8Array(base64) {
@@ -183,9 +201,24 @@ async function analyzeBufferWithBackend(uint8Array, filename, mimeType, original
     } else {
       result = pdfInspection.result;
     }
-  } else if (isPeMagic || isPngMagic || isJpgMagic || isGifMagic || isBmpMagic || isWebpMagic) {
-    // 2. PE Binary or Raster Media (including spoofed files like invoice.pdf that actually start with MZ!)
+  } else if (isPeMagic) {
+    // PE-family inference requires the hosted ResNet-50 model.
     result = await sendBytesToNeuralBackend(uint8Array, filename, mimeType);
+  } else if (isPngMagic || isJpgMagic || isGifMagic || isBmpMagic || isWebpMagic) {
+    // Raster images use local browser heuristics; their bytes are not uploaded when supported.
+    const detectedFormat = isPngMagic ? "PNG Image" :
+      isJpgMagic ? "JPEG Image" :
+      isGifMagic ? "GIF Image" :
+      isBmpMagic ? "BMP Image" : "WebP Image";
+    if (globalThis.AegisMediaInspector) {
+      result = await globalThis.AegisMediaInspector.inspectRasterBytes(uint8Array, {
+        filename,
+        mimeType,
+        detectedFormat
+      });
+    }
+    // Fallback only for older worker implementations without OffscreenCanvas support.
+    if (!result) result = await sendBytesToNeuralBackend(uint8Array, filename, mimeType);
   } else {
     // Unknown formats are not implicitly safe: hold them for analyst review.
     const fileExt = (filename || "").toLowerCase().split(".").pop();
@@ -205,9 +238,11 @@ async function analyzeBufferWithBackend(uint8Array, filename, mimeType, original
     };
   }
 
+  const isLocallyCompleteMedia = result.analysis_source === "local-browser" &&
+    result.inspection_coverage && result.inspection_coverage.complete === true;
   const isPartialInspection = isPdfMagic
     ? originalSize > 2 * 1024 * 1024
-    : (originalSize > MAX_UPLOAD_BYTES || originalSize > uint8Array.length);
+    : (!isLocallyCompleteMedia && (originalSize > MAX_UPLOAD_BYTES || originalSize > uint8Array.length));
   const inspectedBytes = isPdfMagic
     ? Math.min(originalSize, 2 * 1024 * 1024)
     : Math.min(originalSize, originalSize > MAX_UPLOAD_BYTES ? SLICE_HEADER_BYTES : uint8Array.length);
@@ -242,6 +277,30 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         sendResponse({ error: err.message });
       }
     })();
+    return true;
+  }
+
+  if (message.type === "AEGIS_USER_RELEASE_URL") {
+    if (!isSupportedAttachmentUrl(message.url)) {
+      sendResponse({ error: "Only a held Gmail/Google attachment can be manually released." });
+      return false;
+    }
+    const senderUrl = String(sender && sender.url || "");
+    if (!senderUrl.startsWith("https://mail.google.com/")) {
+      sendResponse({ error: "Manual PDF release must be requested from the supported Gmail page." });
+      return false;
+    }
+    approveDownloadUrl(message.url);
+    chrome.downloads.download({
+      url: message.url,
+      filename: sanitizeDownloadFilename(message.filename),
+      conflictAction: "uniquify",
+      saveAs: true
+    }, (downloadId) => {
+      const error = chrome.runtime.lastError;
+      if (error) sendResponse({ error: error.message });
+      else sendResponse({ ok: true, downloadId });
+    });
     return true;
   }
 
@@ -326,6 +385,7 @@ chrome.downloads.onDeterminingFilename.addListener((downloadItem) => {
       chrome.tabs.sendMessage(activeTab.id, {
         type: "AEGIS_BG_SCAN_START",
         filename: fname,
+        mimeType: downloadItem.mime || "",
         sizeBytes: downloadItem.totalBytes || 0
       });
     }
@@ -352,7 +412,8 @@ chrome.downloads.onDeterminingFilename.addListener((downloadItem) => {
           filename: fname,
           data: verdictData,
           base64Data: base64Data,
-          mimeType: mimeType
+          mimeType: mimeType,
+          sourceUrl: targetUrl
         });
       }
     } catch (err) {
