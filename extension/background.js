@@ -339,8 +339,8 @@ chrome.downloads.onDeterminingFilename.addListener((downloadItem) => {
 
       const verdictData = await analyzeBufferWithBackend(bytes, fname, mimeType);
       if (!requiresReview(verdictData)) {
-        approvedDownloadUrls.add(url);
-        approvedDownloadUrls.add(finalUrl);
+        approveDownloadUrl(url);
+        approveDownloadUrl(finalUrl);
       }
 
       if (activeTab) {

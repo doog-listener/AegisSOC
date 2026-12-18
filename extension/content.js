@@ -1,19 +1,15 @@
 /**
- * AegisSOC Edge Interceptor v2.8 — Isolated Content Script & Closed Shadow DOM HUD (content.js)
- * Fixes all 3 reported issues:
- * 1. Direct Download (No New Tab): Downloads inside Gmail's Preview Modal or attachment cards save
- *    directly via verified Blob anchors instead of opening a new browser tab.
- * 2. Full PDF Support: Scans PDFs (magic bytes, embedded executables, /JavaScript, /OpenAction, /Launch,
- *    /EmbeddedFile, /RichMedia, entropy) so clean PDFs pass and malicious PDFs are blocked.
- * 3. Zero Duplicate Scans: Caches verified verdicts + blobs by attachment ID, normalized URL, and filename.
- *    If an attachment was already scanned when opened/previewed, clicking Download saves it in 0ms!
+ * AegisSOC Edge Interceptor v2.8 — isolated content script and analyst HUD.
+ * Uses a shared fail-closed release policy. Unsupported, partial, PDF heuristic,
+ * extension-mismatch and PE-family outcomes remain held for analyst review.
+ * Site DOM changes and browser delivery paths can limit interception coverage.
  */
 (function () {
   const CONSOLE_URL = "https://aegis-soc-security.vercel.app";
   const POLICY = globalThis.AegisPolicy;
 
-  // Notify AegisSOC Executive Console when visited so the website shows "Shield Active"
-  if (location.hostname === "aegis-soc-security.vercel.app" || location.hostname === "aegissoc.vercel.app" || location.hostname === "threat-detection-ui.vercel.app") {
+  // Notify the AegisSOC Analyst Console when visited so it can display the installed extension version
+  if (location.hostname === "aegis-soc-security.vercel.app") {
     document.documentElement.dataset.aegissocInstalled = "2.8.0";
     window.dispatchEvent(new CustomEvent("AEGISSOC_EXTENSION_READY", { detail: { version: "2.8.0" } }));
     return;
@@ -115,18 +111,18 @@
       </div>
       <div class="meta-row" id="fileMetaRow">Monitoring WhatsApp Web & Gmail attachments...</div>
       <div class="verdict-banner verdict-scanning" id="verdictBanner">
-        <span id="verdictText">STANDBY // ZERO-TRUST GATE</span>
+        <span id="verdictText">STANDBY // ATTACHMENT INSPECTION</span>
         <span id="confidenceText">PE • PDF • Media</span>
       </div>
       <div class="summary-box" id="summaryBox">
-        Binaries (.exe/.dll), PDFs (.pdf), and Raster Media (.png/.jpg) are inspected once and cached for instant, direct downloads.
+        Supported attachments are inspected and may be held for review. PDF token scans, PE-family scores, partial files and unsupported formats are not treated as verified clean.
       </div>
       <input type="file" id="manualFileInput" style="display:none" />
       <div class="drop-test-zone" id="manualScanTrigger">
         ⚡ Click Here to Test Manual File Triage
       </div>
       <div class="btn-row">
-        <a class="btn btn-primary" href="${CONSOLE_URL}" target="_blank" rel="noopener noreferrer">Open Executive Console</a>
+        <a class="btn btn-primary" href="${CONSOLE_URL}" target="_blank" rel="noopener noreferrer">Open Analyst Console</a>
       </div>
     </div>
 
@@ -539,7 +535,7 @@
           "[data-tooltip*='Download'], [aria-label*='Download'], [data-tooltip*='download'], [aria-label*='download'], .aSK, .aQv, a[download]"
         );
 
-        // Already verified clean:
+        // Previously approved under the explicit backend release policy:
         if (verdictState === "ALLOW") {
           // If clicking Download on an already-verified card, save directly via cached Blob (0ms, no re-scan, no new tab)
           if (isDownloadButton && parsed && parsed.url) {

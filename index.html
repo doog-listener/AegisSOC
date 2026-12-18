@@ -285,7 +285,7 @@
         <button id="installExtBtn" onclick="triggerExtensionInstall()" type="button"
           class="px-3.5 py-2 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-400/50 text-sky-300 hover:text-white text-xs font-semibold tracking-wide flex items-center gap-2 transition-all shadow-[0_0_16px_rgba(56,189,248,0.2)] cursor-pointer">
           <span class="material-symbols-outlined text-[17px]" id="installExtIcon">extension</span>
-          <span id="installExtLabel">Add to Microsoft Edge</span>
+          <span id="installExtLabel">Current Edge Store release (v2.6.1)</span>
         </button>
         <div class="hidden md:flex flex-col text-right">
           <span class="text-xs font-medium text-slate-200">Analyst Console</span>
@@ -386,7 +386,7 @@
         <button id="bannerInstallBtn" onclick="triggerExtensionInstall()" type="button"
           class="px-4 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 active:scale-95 text-slate-950 text-xs font-semibold flex items-center gap-1.5 transition-all shadow-[0_0_16px_rgba(56,189,248,0.3)] cursor-pointer">
           <span class="material-symbols-outlined text-[17px]">download</span>
-          <span>Add to Microsoft Edge</span>
+          <span>Current Edge Store release (v2.6.1)</span>
         </button>
       </div>
     </section>
@@ -644,17 +644,16 @@
 
               <div
                 class="absolute bottom-6 right-6 px-3 py-1.5 rounded-lg bg-slate-950/90 border border-slate-700/70 backdrop-blur-md flex items-center gap-2 text-[11px] font-mono z-20">
-                <span class="text-sky-400">Benign</span>
+                <span class="text-sky-400">Lower signal</span>
                 <div class="w-12 h-1.5 rounded-full bg-gradient-to-r from-sky-400 via-amber-400 to-rose-500"></div>
-                <span class="text-rose-400 font-bold">Malicious</span>
+                <span class="text-rose-400 font-bold">Higher signal</span>
               </div>
             </div>
           </div>
         </div>
 
         <p class="text-xs text-center text-slate-400 font-sans pt-2">
-          Our neural network converts files into visual structures to spot hidden code that traditional antivirus
-          scanners miss.
+          The PE-family model and Grad-CAM provide visual attribution for analyst review. They do not prove malicious code or replace endpoint security.
         </p>
       </section>
     </div>
@@ -668,8 +667,7 @@
             <span class="material-symbols-outlined text-sky-400 text-[22px]">list_alt</span>
             Batch Triage Manifest Report
           </h2>
-          <p class="text-xs text-slate-400 mt-0.5">Asynchronous high-throughput queue results across all submitted
-            targets</p>
+          <p class="text-xs text-slate-400 mt-0.5">Batch inspection results for submitted files; each file carries a vector-specific status</p>
         </div>
         <span id="batchCountBadge"
           class="px-3 py-1 rounded-full text-xs font-mono font-bold bg-sky-500/20 text-sky-300 border border-sky-500/30 self-start sm:self-auto">
@@ -1186,7 +1184,7 @@
         document.getElementById('dropSubtitle').innerText = `${(files[0].size / 1024).toFixed(1)} KB • Ready for neural triage`;
       } else {
         document.getElementById('dropTitle').innerHTML = `Batch Selected: <span class="text-sky-400 font-mono">${files.length} Files</span>`;
-        document.getElementById('dropSubtitle').innerText = `High-throughput asynchronous queue ready`;
+        document.getElementById('dropSubtitle').innerText = `Batch ready for sequential inspection`;
       }
     }
 
@@ -1372,7 +1370,6 @@
        6. Dynamic Presentation Rendering Engine
        ========================================================= */
     function renderSingleView(data, uploadedFile) {
-      lastAnalysisData = data;
       lastAnalysisData = data;
       const isExec = data.threat_vector && data.threat_vector.includes("Executable");
       const risk = String(data.risk_level || 'UNKNOWN').toUpperCase();
@@ -1578,14 +1575,18 @@
       const tbody = document.getElementById('batchTableBody');
       tbody.innerHTML = items.map(item => {
         if (item.status === 'PROCESSED' || item.status === 'SUCCESS' || !item.error) {
-          const v = String(item.verdict || 'BENIGN');
-          const isExec = String(item.threat_vector || '').includes('Executable');
-          const isCrit = isExec && (item.risk_level === 'CRITICAL' || item.risk_level === 'HIGH' || v.includes('MALICIOUS'));
-          const isSusp = item.risk_level === 'MEDIUM' || item.risk_level === 'HIGH' || v.includes('SUSPICIOUS') || (!isExec && item.risk_level === 'CRITICAL');
+          const v = String(item.verdict || 'UNKNOWN');
+          const risk = String(item.risk_level || 'UNKNOWN').toUpperCase();
+          const isCrit = risk === 'CRITICAL' || risk === 'HIGH' || v.includes('MALICIOUS');
+          const isSusp = risk === 'MEDIUM' || v.includes('SUSPICIOUS');
+          const isClean = item.automatic_release_eligible === true &&
+            item.triage_status === 'NO_CONFIGURED_INDICATORS' && risk === 'LOW';
+          const isUnknown = !isCrit && !isSusp && !isClean;
 
-          let badgeClass = "bg-emerald-500/10 text-emerald-400 border-emerald-500/30";
+          let badgeClass = "bg-slate-500/10 text-slate-300 border-slate-500/30";
           if (isCrit) badgeClass = "bg-rose-500/10 text-rose-400 border-rose-500/30 shadow-[0_0_10px_rgba(244,63,94,0.2)]";
           else if (isSusp) badgeClass = "bg-amber-500/10 text-amber-400 border-amber-500/30";
+          else if (isClean) badgeClass = "bg-emerald-500/10 text-emerald-400 border-emerald-500/30";
 
           const spoofBadge = item.extension_spoofed
             ? '<span class="text-rose-400 font-bold">⚠️ YES</span>'

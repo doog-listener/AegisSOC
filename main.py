@@ -482,6 +482,9 @@ async def analyze_batch(
                     "malware_family": result["malware_family"],
                     "confidence": result["confidence"],
                     "shannon_entropy": metrics.get("shannon_entropy"),
+                    "triage_status": result["triage_status"],
+                    "automatic_release_eligible": result["automatic_release_eligible"],
+                    "inspection_coverage": result["inspection_coverage"],
                     "error": None,
                 }
             )
@@ -499,6 +502,9 @@ async def analyze_batch(
                     "malware_family": None,
                     "confidence": None,
                     "shannon_entropy": None,
+                    "triage_status": "REVIEW_REQUIRED",
+                    "automatic_release_eligible": False,
+                    "inspection_coverage": {"complete": False},
                     "error": "Analysis failed; manual review is required.",
                 }
             )
