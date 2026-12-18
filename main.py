@@ -167,7 +167,7 @@ def generate_ai_soc_briefing(triage_data: dict) -> dict:
                 f"The model did not produce a reliable closed-set family match ({confidence_text})."
             )
             points.append(
-                "This is BENIGN / UNKNOWN triage, not a cryptographic guarantee that the executable is safe."
+                "This result is UNKNOWN, not benign. The closed-set model cannot determine whether an unseen or legitimate executable is safe."
             )
             action = "RECOMMENDED: Hold for analyst review; verify provenance and use independent endpoint protection."
     elif "PDF" in vector:
