@@ -108,7 +108,7 @@
 
     <div class="aegis-card" id="aegisCard">
       <div class="card-header">
-        <div class="card-title">🛡️ AegisSOC Edge Interceptor v2.8</div>
+        <div class="card-title">🛡️ AegisSOC Edge Interceptor v2.8.1</div>
         <button class="close-btn" id="closeCardBtn">✕</button>
       </div>
       <div class="meta-row" id="fileMetaRow">Monitoring WhatsApp Web & Gmail attachments...</div>
@@ -125,6 +125,7 @@
       </div>
       <div class="btn-row">
         <button class="btn btn-warning" id="downloadUnverifiedBtn" type="button" hidden>Download PDF anyway (unverified)</button>
+        <button class="btn btn-warning" id="downloadUnverifiedImageBtn" type="button" hidden>Download image anyway (unverified)</button>
       </div>
       <div class="btn-row">
         <a class="btn btn-primary" href="${CONSOLE_URL}" target="_blank" rel="noopener noreferrer">Open Analyst Console</a>
@@ -150,7 +151,9 @@
   const manualScanTrigger = shadow.getElementById("manualScanTrigger");
   const manualFileInput = shadow.getElementById("manualFileInput");
   const downloadUnverifiedBtn = shadow.getElementById("downloadUnverifiedBtn");
+  const downloadUnverifiedImageBtn = shadow.getElementById("downloadUnverifiedImageBtn");
   let pendingPdfOverride = null;
+  let pendingImageOverride = null;
 
   pillEl.addEventListener("click", () => cardEl.classList.toggle("active"));
   closeCardBtn.addEventListener("click", () => cardEl.classList.remove("active"));
@@ -177,7 +180,9 @@
 
   function showScanningUI(filename, sizeBytes, magicHex, actionLabel = "Hold Gate") {
     pendingPdfOverride = null;
+    pendingImageOverride = null;
     downloadUnverifiedBtn.hidden = true;
+    downloadUnverifiedImageBtn.hidden = true;
     cardEl.className = "aegis-card active";
     pillDot.style.background = "#38bdf8";
     pillLabel.textContent = `Scanning: ${filename}`;
@@ -257,10 +262,15 @@
     const ai = data.ai_analysis || {};
     const containsEmbeddedExecutable = data.document_metrics?.embedded_executable_marker === true ||
       String(data.threat_vector || "").toLowerCase().includes("executable");
+    const hasRecoverableSource = Boolean(blobUrl || gmailUrl || sourceUrl || base64Data);
     const canOfferPdfOverride = isPdf && !isCritical && !data.extension_spoofed &&
-      !containsEmbeddedExecutable && Boolean(blobUrl || gmailUrl || sourceUrl || base64Data);
+      !containsEmbeddedExecutable && hasRecoverableSource;
+    const canOfferImageOverride = Boolean(POLICY &&
+      POLICY.canOfferUnverifiedImageDownload(data, hasRecoverableSource));
     pendingPdfOverride = canOfferPdfOverride ? { filename, blobUrl, gmailUrl, sourceUrl: sourceUrl || gmailUrl, base64Data, mimeType } : null;
+    pendingImageOverride = canOfferImageOverride ? { filename, blobUrl, gmailUrl, sourceUrl: sourceUrl || gmailUrl, base64Data, mimeType } : null;
     downloadUnverifiedBtn.hidden = !canOfferPdfOverride;
+    downloadUnverifiedImageBtn.hidden = !canOfferImageOverride;
 
     if (isThreat) {
       const isExecutable = String(data.threat_vector || "").includes("Executable");
@@ -275,9 +285,11 @@
       confidenceText.textContent = conf === null ? "Heuristic assessment • no model score" : `${conf}% model confidence`;
       summaryBox.textContent = isPdf
         ? `${ai.executive_summary || "The PDF was not automatically approved."} This PDF scan is heuristic and does not prove the document is malicious or safe. ${canOfferPdfOverride ? "Use “Download PDF anyway (unverified)” only if you trust the sender; this is a one-file manual override." : "High-risk PDF findings remain held."}`
-        : `${ai.executive_summary || "The attachment triggered a static inspection policy."} Action: ${actionContext} held by the browser gate pending analyst review.`;
+        : canOfferImageOverride
+          ? `${ai.executive_summary || "The image triggered a heuristic review."} This is a static image heuristic, not proof of malware. The LSB sample may be a false positive in an ordinary photo. If you recognize the image and trust its source, use “Download image anyway (unverified)” for this file only.`
+          : `${ai.executive_summary || "The attachment triggered a static inspection policy."} Action: ${actionContext} held by the browser gate pending analyst review.`;
 
-      if (blobUrl && !canOfferPdfOverride) {
+      if (blobUrl && !canOfferPdfOverride && !canOfferImageOverride) {
         window.dispatchEvent(new CustomEvent("AEGIS_BLOB_VERDICT", {
           detail: { blobUrl, filename, action: "BLOCK" }
         }));
@@ -351,6 +363,52 @@
       return;
     }
     summaryBox.textContent = "No recoverable original attachment is available for this PDF.";
+  });
+
+  downloadUnverifiedImageBtn.addEventListener("click", () => {
+    const pending = pendingImageOverride;
+    if (!pending) return;
+
+    const accepted = window.confirm(
+      "AegisSOC flagged this image using a heuristic check (for example, an LSB text sample). This can happen with ordinary photos and is not proof the image is malicious. Continue with a one-file unverified download only if you recognize and trust the image source?"
+    );
+    if (!accepted) return;
+
+    if (pending.blobUrl) {
+      window.dispatchEvent(new CustomEvent("AEGIS_BLOB_VERDICT", {
+        detail: { blobUrl: pending.blobUrl, filename: safeDownloadName(pending.filename), action: "USER_OVERRIDE" }
+      }));
+      summaryBox.textContent = "You chose to download this image without a safety verdict. AegisSOC did not mark it clean.";
+      downloadUnverifiedImageBtn.hidden = true;
+      pendingImageOverride = null;
+      return;
+    }
+
+    if (pending.base64Data && downloadBase64File(pending.base64Data, pending.mimeType || "application/octet-stream", pending.filename)) {
+      summaryBox.textContent = "You chose to download this image without a safety verdict. AegisSOC did not mark it clean.";
+      downloadUnverifiedImageBtn.hidden = true;
+      pendingImageOverride = null;
+      return;
+    }
+
+    if (pending.sourceUrl) {
+      chrome.runtime.sendMessage({
+        type: "AEGIS_USER_RELEASE_URL",
+        url: pending.sourceUrl,
+        filename: safeDownloadName(pending.filename)
+      }, (response) => {
+        if (chrome.runtime.lastError || !response || response.error) {
+          summaryBox.textContent = "Manual image download could not be started: " +
+            ((response && response.error) || (chrome.runtime.lastError && chrome.runtime.lastError.message) || "Unknown error");
+          return;
+        }
+        summaryBox.textContent = "You chose to download this image without a safety verdict. AegisSOC did not mark it clean.";
+        downloadUnverifiedImageBtn.hidden = true;
+        pendingImageOverride = null;
+      });
+      return;
+    }
+    summaryBox.textContent = "No recoverable original image is available for this attachment.";
   });
 
   function processInterceptedPayload(payload) {

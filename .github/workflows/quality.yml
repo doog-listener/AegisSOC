@@ -49,14 +49,14 @@ jobs:
       - name: Package Edge extension candidate
         run: |
           cd extension
-          zip -r ../aegissoc-edge-v2.8.0.zip .
+          zip -r ../aegissoc-edge-v2.8.1.zip .
       - name: Validate Edge extension package root
         run: |
           python - <<'PY'
           import json
           import zipfile
 
-          with zipfile.ZipFile("aegissoc-edge-v2.8.0.zip") as archive:
+          with zipfile.ZipFile("aegissoc-edge-v2.8.1.zip") as archive:
               names = set(archive.namelist())
               assert "manifest.json" in names, "manifest.json must be at the ZIP root"
               assert "background.js" in names, "background.js must be at the ZIP root"
@@ -66,11 +66,11 @@ jobs:
               assert "media-inspector.js" in names, "media-inspector.js must be at the ZIP root"
               manifest = json.loads(archive.read("manifest.json"))
               assert manifest.get("manifest_version") == 3, "Expected Manifest V3"
-              assert manifest.get("version") == "2.8.0", "Unexpected extension version"
+              assert manifest.get("version") == "2.8.1", "Unexpected extension version"
           PY
       - name: Upload Edge extension package
         uses: actions/upload-artifact@v4
         with:
-          name: aegissoc-edge-v2.8.0
-          path: aegissoc-edge-v2.8.0.zip
+          name: aegissoc-edge-v2.8.1
+          path: aegissoc-edge-v2.8.1.zip
           if-no-files-found: error

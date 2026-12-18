@@ -39,3 +39,29 @@ test("holds PDF and PE results unless explicitly eligible", () => {
   assert.equal(policy.isAutoReleaseEligible(eligibleMedia({ document_metrics: { full_object_scan: false }, automatic_release_eligible: false })), false);
   assert.equal(policy.isAutoReleaseEligible(eligibleMedia({ threat_vector: "Executable Binary Analysis", automatic_release_eligible: false })), false);
 });
+
+test("offers a one-file manual override for complete medium-risk raster images", () => {
+  assert.equal(policy.canOfferUnverifiedImageDownload({
+  threat_vector: "Vector B (Auxiliary Media Inspection)",
+  detected_format: "JPEG Image",
+  risk_level: "MEDIUM",
+  extension_spoofed: false,
+  inspection_coverage: { complete: true }
+}, true), true);
+});
+
+test("does not offer an image override for high-risk, spoofed, partial, or unsupported files", () => {
+  const base = {
+  threat_vector: "Vector B (Auxiliary Media Inspection)",
+  detected_format: "JPEG Image",
+  risk_level: "MEDIUM",
+  extension_spoofed: false,
+  inspection_coverage: { complete: true }
+};
+  assert.equal(policy.canOfferUnverifiedImageDownload({ ...base, risk_level: "HIGH" }, true), false);
+  assert.equal(policy.canOfferUnverifiedImageDownload({ ...base, extension_spoofed: true }, true), false);
+  assert.equal(policy.canOfferUnverifiedImageDownload({ ...base, inspection_coverage: { complete: false } }, true), false);
+  assert.equal(policy.canOfferUnverifiedImageDownload({ ...base, detected_format: "PDF Document" }, true), false);
+  assert.equal(policy.canOfferUnverifiedImageDownload({ ...base, threat_vector: "Executable Binary Analysis" }, true), false);
+  assert.equal(policy.canOfferUnverifiedImageDownload(base, false), false);
+});

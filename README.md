@@ -19,7 +19,7 @@ AegisSOC is a research prototype for static triage of Windows PE binaries, raste
 - Calculates Shannon entropy over the decoded grayscale pixel distribution.
 - Samples up to 2,048 red-channel LSBs for printable text.
 - Entropy and readable LSB samples are heuristic indicators, not proof of malware or steganography.
-- Edge v2.8.0 decodes supported raster images locally in the browser and computes entropy plus a bounded red-channel LSB sample; image bytes are not sent to the hosted API when the local browser APIs are available.
+- Edge v2.8.1 decodes supported raster images locally in the browser and computes entropy plus a bounded red-channel LSB sample; image bytes are not sent to the hosted API when the local browser APIs are available.
 - The dashboard/API media path decodes each image once and reuses the decoded pixels for entropy, LSB sampling and the preview.
 - Only a complete low-risk media inspection with no extension mismatch and no readable LSB sample is eligible for the prototype's low-risk release policy. That is not a guarantee of safety.
 
@@ -33,7 +33,7 @@ AegisSOC is a research prototype for static triage of Windows PE binaries, raste
 - Targets supported attachment flows on Gmail and WhatsApp Web.
 - Uses a shared fail-closed policy: only a backend result explicitly marked eligible, low risk, complete, and without a content/extension mismatch can be automatically released.
 - Unsupported, unknown, spoofed, partial, PE-classifier, and PDF string-scan outcomes are held for review.
-- Non-critical/unknown PDFs expose a deliberate one-file "Download PDF anyway (unverified)" action after a warning and user confirmation. This is not a clean verdict or automatic release; critical PDF findings remain held.
+- Non-critical/unknown PDFs expose a deliberate one-file "Download PDF anyway (unverified)" action after a warning and user confirmation. Complete medium-risk, non-spoofed raster images also expose "Download image anyway (unverified)" because bounded LSB heuristics can flag ordinary images. These are one-file unverified overrides, not clean verdicts; high-risk, spoofed, incomplete and unsupported files remain held.
 - Browser DOM changes, permissions, attachment delivery method, service-worker lifecycle, and file-size caps can affect coverage. The extension does not catch every download path.
 
 ## Architecture
@@ -71,7 +71,7 @@ Before publishing detection-rate or accuracy claims, evaluate on a held-out data
 The prototype still needs a verified deployment configuration for API authentication, abuse controls, upload retention/logging, monitoring, dependency/model provenance, browser compatibility, and formal security testing. CORS restrictions are not API authentication. An in-process concurrency cap is not a production rate-limit or identity layer. Review hosting-provider logs and retention settings before making zero-retention or confidentiality claims.
 
 ## Edge package release
-The GitHub Actions quality workflow creates a ZIP as a workflow artifact named aegissoc-edge-v2.8.0. Download and manually inspect that artifact before submitting it to Microsoft Partner Center. The currently published Store release must not be described as version 2.8.0 until Partner Center confirms publication.
+The GitHub Actions quality workflow creates a ZIP as a workflow artifact named aegissoc-edge-v2.8.1. Download and manually inspect that artifact before submitting it to Microsoft Partner Center. The currently published Store release must not be described as version 2.8.0 until Partner Center confirms publication.
 
 ## License and third-party materials
 No license file or verified license grant for all model weights and datasets was found in the repository during this review. Confirm source-code, model-checkpoint, and dataset redistribution rights before adding a license badge or distributing the weights.
