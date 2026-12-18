@@ -16,7 +16,7 @@ from modules.router import inspect_magic_bytes, detect_extension_spoofing
 from modules.converter import bytes_to_matrix_image
 from modules.classifier import MalwareClassifier
 from modules.explainability import generate_gradcam_base64, image_to_base64
-from modules.media_inspector import calculate_shannon_entropy, extract_lsb_text
+from modules.media_inspector import calculate_shannon_entropy, extract_lsb_text, inspect_raster_image
 
 
 APP_VERSION = "2.8.0"
@@ -300,12 +300,8 @@ def evaluate_single_file(file_bytes: bytes, filename: str, analysis_mode: str = 
         return apply_spoofing_severity(_pdf_structural_scan(file_bytes, filename, spoofed))
 
     if selected_type == "media":
-        entropy, entropy_risk = calculate_shannon_entropy(file_bytes)
-        lsb_sample = extract_lsb_text(file_bytes)
-        with Image.open(io.BytesIO(file_bytes)) as source:
-            source.load()
-            media_image = source.convert("RGB")
-        media_image = media_image.resize((224, 224))
+        entropy, entropy_risk, lsb_sample, media_image = inspect_raster_image(file_bytes)
+        media_image = media_image.resize((224, 224), Image.Resampling.BILINEAR)
         media_b64 = image_to_base64(media_image)
 
         if entropy_risk.startswith("HIGH"):
