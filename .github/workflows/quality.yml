@@ -35,11 +35,12 @@ jobs:
       - name: Check extension JavaScript syntax
         run: |
           node --check extension/policy.js
+          node --check extension/media-inspector.js
           node --check extension/background.js
           node --check extension/content.js
           node --check extension/injector.js
       - name: Test attachment release policy
-        run: node --test tests/extension-policy.test.cjs
+        run: node --test tests/extension-policy.test.cjs tests/extension-media-inspector.test.cjs
       - name: Check dashboard inline JavaScript syntax
         run: |
           python scripts/check_inline_js.py
