@@ -3,7 +3,6 @@ import math
 from collections import Counter
 from itertools import islice
 
-import numpy as np
 from PIL import Image, UnidentifiedImageError
 
 
