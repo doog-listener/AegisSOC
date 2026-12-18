@@ -68,21 +68,22 @@ Browser site changes, attachment delivery paths, service-worker lifecycle, file-
 
 ## How the pieces connect
 
-    flowchart TD
-        A["File or browser attachment"] --> B["Content signature + extension check"]
-        B --> C{"Detected content"}
-        C -->|Windows PE| D["Vector A: byte projection"]
-        D --> E["ResNet-50 family score"]
-        E --> F["Grad-CAM attribution"]
-        C -->|PNG / JPEG / GIF / BMP / WebP| G["Vector B: raster pixels"]
-        G --> H["Entropy + bounded LSB sample"]
-        C -->|PDF| I["Vector C: visible PDF tokens"]
-        F --> J["Evidence + coverage + review status"]
-        H --> J
-        I --> J
-        J --> K["Shared browser release policy"]
-        K --> L["Dashboard / Edge review panel"]
-
+~~~mermaid
+flowchart TD
+    A["File or browser attachment"] --> B["Content signature + extension check"]
+    B --> C{"Detected content"}
+    C -->|Windows PE| D["Vector A: byte projection"]
+    D --> E["ResNet-50 family score"]
+    E --> F["Grad-CAM attribution"]
+    C -->|PNG / JPEG / GIF / BMP / WebP| G["Vector B: raster pixels"]
+    G --> H["Entropy + bounded LSB sample"]
+    C -->|PDF| I["Vector C: visible PDF tokens"]
+    F --> J["Evidence + coverage + review status"]
+    H --> J
+    I --> J
+    J --> K["Shared browser release policy"]
+    K --> L["Dashboard / Edge review panel"]
+~~~
 The dashboard sends supported uploads to the FastAPI backend. The Edge extension performs some checks locally and calls the backend for PE-family inference or fallback analysis where required. See [the architecture guide](docs/ARCHITECTURE.md) for the component-by-component flow.
 
 ## Understand the result before acting
