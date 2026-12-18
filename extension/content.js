@@ -97,6 +97,8 @@
       }
       .btn:hover { opacity: 0.9; }
       .btn-primary { background: #38bdf8; color: #030712; }
+      .btn-warning { background: rgba(245, 158, 11, 0.18); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.45); }
+      .btn-warning[hidden] { display: none; }
       .drop-test-zone {
         margin-top: 8px; padding: 10px; border: 1px dashed rgba(56, 189, 248, 0.4);
         border-radius: 8px; text-align: center; font-size: 11px; color: #94a3b8; cursor: pointer;
@@ -122,6 +124,9 @@
         ⚡ Click Here to Test Manual File Triage
       </div>
       <div class="btn-row">
+        <button class="btn btn-warning" id="downloadUnverifiedBtn" type="button" hidden>Download PDF anyway (unverified)</button>
+      </div>
+      <div class="btn-row">
         <a class="btn btn-primary" href="${CONSOLE_URL}" target="_blank" rel="noopener noreferrer">Open Analyst Console</a>
       </div>
     </div>
@@ -144,6 +149,8 @@
   const summaryBox = shadow.getElementById("summaryBox");
   const manualScanTrigger = shadow.getElementById("manualScanTrigger");
   const manualFileInput = shadow.getElementById("manualFileInput");
+  const downloadUnverifiedBtn = shadow.getElementById("downloadUnverifiedBtn");
+  let pendingPdfOverride = null;
 
   pillEl.addEventListener("click", () => cardEl.classList.toggle("active"));
   closeCardBtn.addEventListener("click", () => cardEl.classList.remove("active"));
@@ -169,19 +176,63 @@
   });
 
   function showScanningUI(filename, sizeBytes, magicHex, actionLabel = "Hold Gate") {
+    pendingPdfOverride = null;
+    downloadUnverifiedBtn.hidden = true;
     cardEl.className = "aegis-card active";
     pillDot.style.background = "#38bdf8";
     pillLabel.textContent = `Scanning: ${filename}`;
     const kb = sizeBytes ? (sizeBytes / 1024).toFixed(1) + " KB" : "Attachment Stream";
     fileMetaRow.textContent = `Target: ${filename} (${kb}) • Source: [${magicHex || "AUTO"}]`;
     verdictBanner.className = "verdict-banner verdict-scanning";
-    verdictText.textContent = "⏳ NEURAL & STRUCTURAL TRIAGE...";
+    const lowerName = String(filename || "").toLowerCase();
+    const isPdf = lowerName.endsWith(".pdf");
+    const isImage = /\.(png|jpe?g|gif|bmp|webp|tiff?)$/.test(lowerName);
+    const isExecutable = /\.(exe|dll|sys|scr|com|ocx|cpl)$/.test(lowerName);
+    if (isPdf) {
+      verdictText.textContent = "PDF STRUCTURAL SCREEN";
+      summaryBox.textContent = "Checking visible PDF tokens only. Compressed or obfuscated PDF objects are not fully parsed; results may require review.";
+    } else if (isImage) {
+      verdictText.textContent = "LOCAL IMAGE HEURISTIC SCAN";
+      summaryBox.textContent = "Inspecting the image in this browser: pixel entropy and a bounded red-channel LSB sample. Raster images do not use ResNet and are not uploaded to the analysis API when local inspection is available.";
+    } else if (isExecutable) {
+      verdictText.textContent = "PE FAMILY MODEL TRIAGE";
+      summaryBox.textContent = "Preparing a bounded PE byte projection for ResNet-50 family triage and Grad-CAM attribution. The model score is not a calibrated malware probability.";
+    } else {
+      verdictText.textContent = "FILE TYPE INSPECTION";
+      summaryBox.textContent = "Checking file signature and supported inspection coverage. Unsupported and incomplete files remain held for review.";
+    }
     confidenceText.textContent = actionLabel;
-    summaryBox.textContent = "Inspecting PE binary matrix, PDF active triggers (/JavaScript, /OpenAction, /Launch, /EmbeddedFile), and steganography entropy...";
   }
 
   function isThreatVerdict(data) {
     return !POLICY || !POLICY.isAutoReleaseEligible(data);
+  }
+
+  function safeDownloadName(name) {
+    return String(name || "downloaded_attachment").split(/[\\/]/).pop()
+      .replace(/[<>:"|?*\\x00-\\x1F]/g, "_").slice(0, 180) || "downloaded_attachment";
+  }
+
+  function downloadBase64File(base64Data, mimeType, filename) {
+    if (!base64Data) return false;
+    try {
+      const binary = atob(base64Data);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+      const blob = new Blob([bytes], { type: mimeType || "application/octet-stream" });
+      const objectUrl = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = objectUrl;
+      anchor.download = safeDownloadName(filename);
+      anchor.style.display = "none";
+      document.documentElement.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      setTimeout(() => URL.revokeObjectURL(objectUrl), 5000);
+      return true;
+    } catch (error) {
+      return false;
+    }
   }
 
   function renderVerdictUI(filename, data, options = {}) {
@@ -192,14 +243,21 @@
       mimeType,
       triggerDownload = true,
       actionContext = "Download",
-      fromCache = false
+      fromCache = false,
+      sourceUrl = null
     } = options;
 
     const verdict = String(data.verdict || "UNKNOWN").toUpperCase();
     const risk = String(data.risk_level || "UNKNOWN").toUpperCase();
     const isThreat = isThreatVerdict(data);
+    const isPdf = String(data.threat_vector || "").toLowerCase().includes("pdf") ||
+      String(data.detected_format || "").toLowerCase().includes("pdf");
+    const isCritical = risk === "HIGH" || risk === "CRITICAL";
     const conf = data.confidence !== null && data.confidence !== undefined && Number.isFinite(Number(data.confidence)) ? Math.round(Number(data.confidence)) : null;
     const ai = data.ai_analysis || {};
+    const canOfferPdfOverride = isPdf && !isCritical && Boolean(blobUrl || gmailUrl || sourceUrl || base64Data);
+    pendingPdfOverride = canOfferPdfOverride ? { filename, blobUrl, gmailUrl, sourceUrl: sourceUrl || gmailUrl, base64Data, mimeType } : null;
+    downloadUnverifiedBtn.hidden = !canOfferPdfOverride;
 
     if (isThreat) {
       const isExecutable = String(data.threat_vector || "").includes("Executable");
@@ -212,11 +270,13 @@
       verdictBanner.className = reviewOnly ? "verdict-banner verdict-review" : "verdict-banner verdict-threat";
       verdictText.textContent = reviewOnly ? `⏸ HELD FOR REVIEW: ${verdict}` : `🚨 FLAGGED: ${verdict}`;
       confidenceText.textContent = conf === null ? "Heuristic assessment • no model score" : `${conf}% model confidence`;
-      summaryBox.textContent = `${ai.executive_summary || "The attachment triggered a static inspection policy."} Action: ${actionContext} held by the browser gate pending analyst review.`;
+      summaryBox.textContent = isPdf
+        ? `${ai.executive_summary || "The PDF was not automatically approved."} This PDF scan is heuristic and does not prove the document is malicious or safe. ${canOfferPdfOverride ? "Use “Download PDF anyway (unverified)” only if you trust the sender; this is a one-file manual override." : "High-risk PDF findings remain held."}`
+        : `${ai.executive_summary || "The attachment triggered a static inspection policy."} Action: ${actionContext} held by the browser gate pending analyst review.`;
 
-      if (blobUrl || gmailUrl) {
+      if (blobUrl && !canOfferPdfOverride) {
         window.dispatchEvent(new CustomEvent("AEGIS_BLOB_VERDICT", {
-          detail: { blobUrl, gmailUrl, filename, action: "BLOCK" }
+          detail: { blobUrl, filename, action: "BLOCK" }
         }));
       }
     } else {
@@ -229,20 +289,66 @@
       confidenceText.textContent = fromCache ? "0ms Reuse" : (conf === null ? "Heuristic assessment • no model score" : `${conf}% model confidence`);
       summaryBox.textContent = `${ai.executive_summary || "No configured indicator was found in the completed inspection."} This result is not a guarantee that the file is safe. Action: ${actionContext} may proceed under the configured low-risk media policy.`;
 
-      window.dispatchEvent(new CustomEvent("AEGIS_BLOB_VERDICT", {
-        detail: {
-          blobUrl,
-          gmailUrl,
-          filename,
-          base64Data,
-          mimeType,
-          triggerDownload: !!triggerDownload,
-          action: "ALLOW"
-        }
-      }));
+      if (blobUrl) {
+        window.dispatchEvent(new CustomEvent("AEGIS_BLOB_VERDICT", {
+          detail: {
+            blobUrl,
+            filename,
+            triggerDownload: !!triggerDownload,
+            action: "ALLOW"
+          }
+        }));
+      } else if (gmailUrl && triggerDownload && base64Data) {
+        downloadBase64File(base64Data, mimeType, filename);
+      }
     }
     return !isThreat;
   }
+
+  downloadUnverifiedBtn.addEventListener("click", () => {
+    const pending = pendingPdfOverride;
+    if (!pending) return;
+    const accepted = window.confirm(
+      "AegisSOC could not fully verify this PDF. It may contain active or compressed content that the scanner does not understand. Download it only if you trust the sender. Continue with this one-file, unverified download?"
+    );
+    if (!accepted) return;
+
+    if (pending.blobUrl) {
+      window.dispatchEvent(new CustomEvent("AEGIS_BLOB_VERDICT", {
+        detail: { blobUrl: pending.blobUrl, filename: safeDownloadName(pending.filename), action: "USER_OVERRIDE" }
+      }));
+      summaryBox.textContent = "You chose to download this PDF without a safety verdict. AegisSOC did not mark it clean.";
+      downloadUnverifiedBtn.hidden = true;
+      pendingPdfOverride = null;
+      return;
+    }
+
+    if (pending.base64Data && downloadBase64File(pending.base64Data, pending.mimeType || "application/pdf", pending.filename)) {
+      summaryBox.textContent = "You chose to download this PDF without a safety verdict. AegisSOC did not mark it clean.";
+      downloadUnverifiedBtn.hidden = true;
+      pendingPdfOverride = null;
+      return;
+    }
+
+    if (pending.sourceUrl) {
+      chrome.runtime.sendMessage({
+        type: "AEGIS_USER_RELEASE_URL",
+        url: pending.sourceUrl,
+        filename: safeDownloadName(pending.filename)
+      }, (response) => {
+        if (chrome.runtime.lastError || !response || response.error) {
+          summaryBox.textContent = "Manual download could not be started: " +
+            ((response && response.error) || (chrome.runtime.lastError && chrome.runtime.lastError.message) || "Unknown error");
+          return;
+        }
+        summaryBox.textContent = "You chose to download this PDF without a safety verdict. AegisSOC did not mark it clean.";
+        downloadUnverifiedBtn.hidden = true;
+        pendingPdfOverride = null;
+      });
+      return;
+    }
+    summaryBox.textContent = "No recoverable original attachment is available for this PDF.";
+  });
 
   function processInterceptedPayload(payload) {
     const { blobUrl, filename, mimeType, originalSize, magicHex, base64Data } = payload;
@@ -290,6 +396,7 @@
     if (cached) {
       renderVerdictUI(cached.filename || filename, cached.verdictData, {
         gmailUrl: url,
+        sourceUrl: url,
         base64Data: cached.base64Data,
         mimeType: cached.mimeType,
         triggerDownload: cached.isClean,
@@ -313,6 +420,8 @@
       renderVerdictUI(message.filename, message.data, {
         base64Data: message.base64Data,
         mimeType: message.mimeType,
+        sourceUrl: message.sourceUrl,
+        gmailUrl: message.sourceUrl,
         triggerDownload: !isThreatVerdict(message.data),
         actionContext: "Download"
       });
@@ -437,6 +546,7 @@
 
         const isClean = renderVerdictUI(filename, response.data, {
           gmailUrl: url,
+          sourceUrl: url,
           base64Data: response.base64Data,
           mimeType: response.mimeType,
           triggerDownload: !!(isDownloadButton || triggerDownload),
