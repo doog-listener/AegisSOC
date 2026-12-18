@@ -124,3 +124,18 @@ jobs:
           name: aegissoc-hf-backend-update-v2.8.0
           path: aegissoc-hf-backend-update-v2.8.0.zip
           if-no-files-found: error
+      - name: Package repository documentation
+        run: |
+          mkdir -p repository-documentation
+          cp README.md CONTRIBUTING.md SECURITY.md CHANGELOG.md repository-documentation/
+          cp -r docs samples repository-documentation/
+          mkdir -p repository-documentation/github-templates
+          cp .github/ISSUE_TEMPLATE/*.md .github/PULL_REQUEST_TEMPLATE.md repository-documentation/github-templates/
+          cd repository-documentation
+          zip -r ../aegissoc-documentation-pack.zip .
+      - name: Upload repository documentation pack
+        uses: actions/upload-artifact@v4
+        with:
+          name: aegissoc-documentation-pack
+          path: aegissoc-documentation-pack.zip
+          if-no-files-found: error
