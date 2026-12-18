@@ -4,10 +4,10 @@ importScripts("policy.js", "media-inspector.js");
  * AegisSOC Edge Interceptor v2.8 — Service Worker (background.js)
  * Features:
  * 1. Hybrid Inspection Pipeline:
- *    - Magic-Byte Header Inspector (catches spoofed extensions like malware.exe renamed to invoice.pdf)
- *    - Deep PDF Active-Payload Analyzer (detects /JavaScript, /JS, /OpenAction, /AA, /Launch,
- *      /EmbeddedFile, /RichMedia, /SubmitForm, and extracts embedded MZ executables to ResNet-50!)
- *    - Neural ResNet-50 + Grad-CAM & Steganography Entropy Pipeline on Hugging Face FastAPI
+ *    - Magic-byte format and extension-mismatch checks
+ *    - Bounded visible-token PDF screening (PDFs remain review-only by default)
+ *    - Local browser raster entropy/LSB heuristics (no upload when local image APIs are available)
+ *    - Hosted ResNet-50 family triage + Grad-CAM for PE samples
  * 2. SHA-256 Verdict + Blob Cache so already-scanned attachments never scan twice.
  * 3. Direct Verified Download Fallback without opening extra tabs.
  */

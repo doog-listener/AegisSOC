@@ -63,6 +63,7 @@ jobs:
               assert "content.js" in names, "content.js must be at the ZIP root"
               assert "injector.js" in names, "injector.js must be at the ZIP root"
               assert "policy.js" in names, "policy.js must be at the ZIP root"
+              assert "media-inspector.js" in names, "media-inspector.js must be at the ZIP root"
               manifest = json.loads(archive.read("manifest.json"))
               assert manifest.get("manifest_version") == 3, "Expected Manifest V3"
               assert manifest.get("version") == "2.8.0", "Unexpected extension version"
