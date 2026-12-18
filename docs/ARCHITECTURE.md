@@ -2,41 +2,42 @@
 
 ## System view
 
-    flowchart TB
-        subgraph Browser["User surfaces"]
-          G["Gmail attachment flow"]
-          W["WhatsApp Web attachment flow"]
-          D["Analyst dashboard"]
-        end
-        subgraph Edge["Edge Manifest V3 extension"]
-          I["injector.js - main-world hooks"]
-          C["content.js - review panel + site workflow"]
-          P["policy.js - fail-closed decision"]
-          M["media-inspector.js - local raster checks"]
-          B["background.js - service worker + download gate"]
-        end
-        subgraph API["FastAPI backend"]
-          R["modules/router.py - magic bytes + extension check"]
-          A["Vector A - PE projection + ResNet-50 + Grad-CAM"]
-          V["Vector B - entropy + LSB"]
-          F["Vector C - visible PDF tokens"]
-        end
-        G --> I
-        W --> I
-        I --> C
-        C <--> B
-        B --> M
-        B -->|PE inference or supported fallback| R
-        D -->|multipart upload| R
-        R --> A
-        R --> V
-        R --> F
-        A --> B
-        V --> B
-        F --> B
-        B --> P
-        P --> C
-
+~~~mermaid
+flowchart TB
+    subgraph Browser["User surfaces"]
+      G["Gmail attachment flow"]
+      W["WhatsApp Web attachment flow"]
+      D["Analyst dashboard"]
+    end
+    subgraph Edge["Edge Manifest V3 extension"]
+      I["injector.js - main-world hooks"]
+      C["content.js - review panel + site workflow"]
+      P["policy.js - fail-closed decision"]
+      M["media-inspector.js - local raster checks"]
+      B["background.js - service worker + download gate"]
+    end
+    subgraph API["FastAPI backend"]
+      R["modules/router.py - magic bytes + extension check"]
+      A["Vector A - PE projection + ResNet-50 + Grad-CAM"]
+      V["Vector B - entropy + LSB"]
+      F["Vector C - visible PDF tokens"]
+    end
+    G --> I
+    W --> I
+    I --> C
+    C <--> B
+    B --> M
+    B -->|PE inference or supported fallback| R
+    D -->|multipart upload| R
+    R --> A
+    R --> V
+    R --> F
+    A --> B
+    V --> B
+    F --> B
+    B --> P
+    P --> C
+~~~
 The diagram shows the major paths, not every browser-specific event or fallback. The extension can inspect supported raster images locally with createImageBitmap and OffscreenCanvas; PE-family inference uses the hosted ResNet-50 backend. PDF checks in the extension are bounded visible-byte heuristics. Dashboard uploads use the FastAPI endpoints.
 
 ## Components
