@@ -1,29 +1,27 @@
 <div align="center">
 
 <a href="https://aegis-soc-security.vercel.app/">
-  <img width="100%" src="https://capsule-render.vercel.app/api?type=waving&color=0:020617,38:0F766E,72:2563EB,100:7C3AED&height=235&section=header&text=AegisSOC&fontSize=78&fontColor=E2E8F0&animation=twinkling&fontAlignY=37&desc=Multi-Vector%20Static%20Threat%20Triage&descAlignY=59&descSize=18" alt="AegisSOC animated gradient banner"/>
+  <img src="assets/aegissoc-hero.svg" width="100%" alt="AegisSOC - Multi-Vector Threat Triage"/>
 </a>
 
-<img src="https://readme-typing-svg.demolab.com?font=JetBrains+Mono&weight=500&size=16&duration=2600&pause=900&color=22D3EE&center=true&vCenter=true&width=850&lines=PE+%E2%80%A2+Raster+Image+%E2%80%A2+PDF+Inspection;Explainable+ResNet-50+%2B+Grad-CAM;Edge+attachment+review+for+Gmail+%26+WhatsApp+Web" alt="Animated project tagline"/>
-
 <p>
-  <a href="https://aegis-soc-security.vercel.app/"><img src="https://img.shields.io/badge/OPEN%20DASHBOARD-0F766E?style=for-the-badge&logo=vercel&logoColor=white" alt="Open dashboard"/></a>
-  <a href="https://teem5002-aegissoc-backend.hf.space/docs"><img src="https://img.shields.io/badge/EXPLORE%20API-2563EB?style=for-the-badge&logo=fastapi&logoColor=white" alt="Explore API"/></a>
-  <a href="docs/ARCHITECTURE.md"><img src="https://img.shields.io/badge/VIEW%20ARCHITECTURE-7C3AED?style=for-the-badge&logo=mermaid&logoColor=white" alt="View architecture"/></a>
+  <a href="https://aegis-soc-security.vercel.app/"><img src="https://img.shields.io/badge/OPEN%20DASHBOARD-0F766E?style=for-the-badge&amp;logo=vercel&amp;logoColor=white" alt="Open dashboard"/></a>
+  <a href="https://teem5002-aegissoc-backend.hf.space/docs"><img src="https://img.shields.io/badge/EXPLORE%20API-2563EB?style=for-the-badge&amp;logo=fastapi&amp;logoColor=white" alt="Explore API"/></a>
+  <a href="docs/ARCHITECTURE.md"><img src="https://img.shields.io/badge/VIEW%20ARCHITECTURE-7C3AED?style=for-the-badge&amp;logo=mermaid&amp;logoColor=white" alt="View architecture"/></a>
 </p>
 
 <p>
-  <img src="https://img.shields.io/github/stars/doog-listener/AegisSOC?style=for-the-badge&logo=github&label=STARS&color=7C3AED" alt="GitHub stars"/>
-  <img src="https://img.shields.io/github/forks/doog-listener/AegisSOC?style=for-the-badge&logo=git&label=FORKS&color=2563EB" alt="GitHub forks"/>
-  <img src="https://img.shields.io/github/last-commit/doog-listener/AegisSOC?style=for-the-badge&logo=github&color=0F766E" alt="Last commit"/>
-  <img src="https://img.shields.io/github/actions/workflow/status/doog-listener/AegisSOC/quality.yml?branch=main&style=for-the-badge&logo=githubactions&label=CI" alt="CI status"/>
+  <img src="https://img.shields.io/github/stars/doog-listener/AegisSOC?style=for-the-badge&amp;logo=github&amp;label=STARS&amp;color=7C3AED" alt="GitHub stars"/>
+  <img src="https://img.shields.io/github/forks/doog-listener/AegisSOC?style=for-the-badge&amp;logo=git&amp;label=FORKS&amp;color=2563EB" alt="GitHub forks"/>
+  <img src="https://img.shields.io/github/last-commit/doog-listener/AegisSOC?style=for-the-badge&amp;logo=github&amp;color=0F766E" alt="Last commit"/>
+  <img src="https://img.shields.io/github/actions/workflow/status/doog-listener/AegisSOC/quality.yml?branch=main&amp;style=for-the-badge&amp;logo=githubactions&amp;label=CI" alt="CI status"/>
 </p>
+
+**See the signal. Understand the file. Make a better call.**
 
 </div>
 
 ---
-
-
 
 > [!IMPORTANT]
 > **AegisSOC is a research prototype, not a production antivirus or endpoint-protection product.** It performs static triage only. It does not execute or detonate files, provide operating-system quarantine, isolate devices, or guarantee that a file is safe. Treat every result as one signal in a wider security workflow.

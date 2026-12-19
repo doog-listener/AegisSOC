@@ -1,39 +1,21 @@
-# Set up the GitHub profile README
+# GitHub profile README setup
 
-Your GitHub account is **doog-listener**. GitHub only renders a profile README when a public repository exists whose name exactly matches the username.
+The special profile repository already exists: https://github.com/doog-listener/doog-listener.
 
-## 1. Create the special profile repository
+Its README is now the live profile README. The custom artwork lives in that repository's assets folder:
 
-1. Open GitHub and choose **New repository**.
-2. Set the repository name to exactly: **doog-listener**.
-3. Make it **Public**.
-4. Add a README file.
-5. Create the repository.
+- `assets/profile-hero.svg` — animated neon/circuit header.
+- `assets/profile-footer.svg` — animated circuit footer.
+- `README.md` — profile content, projects, toolkit and public activity widgets.
 
-The profile repository URL should be https://github.com/doog-listener/doog-listener.
+The profile README template in this repository mirrors the current live profile. If you update the profile later, update the template here too.
 
-## 2. Copy the profile layout
+## Visual system
 
-Copy the full contents of [templates/GITHUB_PROFILE_README.md](../templates/GITHUB_PROFILE_README.md) into README.md in the new profile repository, then commit.
+- Custom self-hosted SVG artwork provides the main visual identity and avoids relying on third-party hero generators.
+- SVG animation includes a moving neon scan bar, pulsing circuit nodes, and rotating radar arcs.
+- Skill Icons displays the toolkit.
+- GitHub Readme Stats, Streak Stats, Activity Graph, and Profile Trophy provide optional public activity panels.
+- All query-string ampersands in HTML image attributes are written as `&amp;` to avoid XML parsing errors in GitHub's image proxy.
 
-GitHub will display that README on https://github.com/doog-listener.
-
-## 3. Suggested profile bio
-
-Computer Engineering | Software Development • Cybersecurity • AI/ML | Building practical tools and explainable systems.
-
-Set this in GitHub profile → Edit profile. It is intentionally short and can be changed whenever your focus shifts.
-
-## 4. What creates the visual effects?
-
-- Capsule Render creates the animated gradient/wave headers and footer.
-- Readme Typing SVG creates the animated typewriter lines.
-- GitHub Readme Stats and Streak Stats show live public activity.
-- Activity Graph and Profile Trophy show contribution visualizations.
-- Skill Icons displays the technology stack.
-
-These are third-party image services. Their availability, caching, rate limits, and theme support are controlled by their maintainers; the text content remains readable if a widget is temporarily unavailable.
-
-## 5. Keep the profile authentic
-
-The template only lists projects and technologies supported by your public repositories. Add a LinkedIn or portfolio link only when you have a URL you want to publish. Avoid adding skills, awards, or performance claims that you cannot demonstrate.
+Third-party activity widgets can be rate-limited or temporarily unavailable. The profile remains readable without them.

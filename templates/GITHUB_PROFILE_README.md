@@ -1,88 +1,86 @@
 <div align="center">
 
-<img width="100%" src="https://capsule-render.vercel.app/api?type=waving&color=0:020617,35:0F766E,68:2563EB,100:7C3AED&height=245&section=header&text=MEET%20BHAVSAR&fontSize=64&fontColor=F8FAFC&animation=twinkling&fontAlignY=36&desc=COMPUTER%20ENGINEERING%20%7C%20SOFTWARE%20%26%20SECURITY&descAlignY=59&descSize=17" alt="Meet Bhavsar animated profile banner"/>
+<img src="https://raw.githubusercontent.com/doog-listener/doog-listener/main/assets/profile-hero.svg" width="100%" alt="Meet Bhavsar - Computer Engineering, Cybersecurity, Applied AI and Software"/>
 
-<img src="https://readme-typing-svg.demolab.com?font=JetBrains+Mono&weight=500&size=17&duration=2600&pause=850&color=22D3EE&center=true&vCenter=true&width=820&lines=Building+useful+software%2C+one+project+at+a+time.;Exploring+Cybersecurity+%7C+AI%2FML+%7C+Backend+Engineering.;Turning+ideas+into+working+systems." alt="Animated profile tagline"/>
+<img src="https://readme-typing-svg.demolab.com?font=JetBrains+Mono&amp;weight=500&amp;size=17&amp;duration=2600&amp;pause=850&amp;color=22D3EE&amp;center=true&amp;vCenter=true&amp;width=900&amp;lines=Building+useful+software%2C+one+project+at+a+time.;Exploring+Cybersecurity+%7C+Applied+AI%2FML+%7C+Backend+Engineering.;Turning+ideas+into+working+systems." alt="Animated developer tagline"/>
 
 <p>
-  <a href="https://github.com/doog-listener"><img src="https://img.shields.io/badge/GitHub-doog--listener-111827?style=for-the-badge&logo=github" alt="GitHub profile"/></a>
-  <a href="https://aegis-soc-security.vercel.app/"><img src="https://img.shields.io/badge/Featured%20Project-AegisSOC-0F766E?style=for-the-badge&logo=shield" alt="AegisSOC"/></a>
+  <a href="https://github.com/doog-listener"><img src="https://img.shields.io/badge/GitHub-doog--listener-0b1220?style=for-the-badge&amp;logo=github&amp;logoColor=white" alt="GitHub profile"/></a>
+  <a href="https://aegis-soc-security.vercel.app/"><img src="https://img.shields.io/badge/Featured%20Project-AegisSOC-0f766e?style=for-the-badge&amp;logo=shield&amp;logoColor=white" alt="AegisSOC"/></a>
+  <img src="https://komarev.com/ghpvc/?username=doog-listener&amp;style=for-the-badge&amp;color=0f766e&amp;label=PROFILE%20VIEWS" alt="Profile views"/>
 </p>
-
-<img src="https://komarev.com/ghpvc/?username=doog-listener&style=flat-square&color=0F766E&label=PROFILE+VIEWS" alt="Profile views"/>
 
 </div>
 
 ---
 
-## 👋 About me
+## ◈ WHO AM I?
 
-I'm **Meet Bhavsar**, a Computer Engineering student interested in building practical software and understanding how complex systems work.
+I'm **Meet Bhavsar**, a Computer Engineering student who enjoys building practical software and exploring the intersection of **cybersecurity, applied AI, and backend engineering**.
 
-I enjoy working across **software development, cybersecurity, applied machine learning, and automation**—especially projects where the engineering, the data, and the user experience come together.
+I like taking ideas from rough prototypes to working systems: designing the flow, writing the code, testing edge cases, and making the result understandable to other people.
 
 - 🛡️ Building security-focused tools and explainable inspection workflows.
-- 🧠 Exploring machine learning and responsible, evidence-driven experimentation.
-- ⚙️ Interested in backend systems, automation, and clean engineering practices.
+- 🧠 Exploring applied machine learning and responsible experimentation.
+- ⚙️ Interested in backend systems, automation, and developer tooling.
 - 🚀 Learning by building, testing, documenting, and iterating.
 
-## ✨ Selected work
+## ◈ FEATURED BUILDS
 
 <table>
   <tr>
-    <td width="50%">
-      <h3>🛡️ AegisSOC</h3>
-      <p>Multi-vector static file triage for Windows PE binaries, raster images, and PDFs, with an Edge attachment-review extension.</p>
-      <p><a href="https://github.com/doog-listener/AegisSOC"><strong>Explore repository →</strong></a> · <a href="https://aegis-soc-security.vercel.app/">Live dashboard</a></p>
-      <p><sub>Python · FastAPI · ResNet-50 · Grad-CAM · JavaScript · Edge MV3</sub></p>
+    <td width="50%" valign="top">
+      <a href="https://github.com/doog-listener/AegisSOC"><img src="https://img.shields.io/badge/01-AEGISSOC-0f766e?style=for-the-badge&amp;logo=shield&amp;logoColor=white" alt="AegisSOC"/></a>
+      <h3>Multi-Vector Threat Triage</h3>
+      <p>Static inspection for Windows PE files, raster images, and PDFs, with a browser attachment-review extension for supported Gmail and WhatsApp Web flows.</p>
+      <p><strong>Python · FastAPI · ResNet-50 · Grad-CAM · Edge MV3</strong></p>
+      <a href="https://aegis-soc-security.vercel.app/">LIVE DASHBOARD ↗</a>
     </td>
-    <td width="50%">
-      <h3>⚛️ Bank Campaign Quantum/Classical Pipeline</h3>
-      <p>An auditable ML and optimization workflow for customer ranking, constrained selection, and probability estimation, with classical baselines and QAOA experiments.</p>
-      <p><a href="https://github.com/doog-listener/bank-campaign-quantum-pipeline"><strong>Explore repository →</strong></a></p>
-      <p><sub>Python · Machine Learning · Optimization · Qiskit · Experiment Design</sub></p>
+    <td width="50%" valign="top">
+      <a href="https://github.com/doog-listener/bank-campaign-quantum-pipeline"><img src="https://img.shields.io/badge/02-QUANTUM%20%2B%20CLASSICAL-6d28d9?style=for-the-badge&amp;logo=atom&amp;logoColor=white" alt="Quantum and classical pipeline"/></a>
+      <h3>Bank Campaign Optimization</h3>
+      <p>An auditable ML and optimization pipeline for customer ranking, constrained selection, and probability estimation, with classical baselines and QAOA experiments.</p>
+      <p><strong>Python · ML · Optimization · Qiskit</strong></p>
+      <a href="https://github.com/doog-listener/bank-campaign-quantum-pipeline">EXPLORE PROJECT ↗</a>
     </td>
   </tr>
 </table>
 
-## 🧰 Toolkit
-
-<p align="center">
-  <img src="https://skillicons.dev/icons?i=python,js,html,css,git,github,linux,vscode&theme=dark" alt="Technology icons"/>
-</p>
-
-<p align="center">
-  <img src="https://img.shields.io/badge/Machine%20Learning-1D4ED8?style=flat-square" alt="Machine Learning"/>
-  <img src="https://img.shields.io/badge/Cybersecurity-0F766E?style=flat-square" alt="Cybersecurity"/>
-  <img src="https://img.shields.io/badge/Backend%20Development-6D28D9?style=flat-square" alt="Backend development"/>
-  <img src="https://img.shields.io/badge/Automation-334155?style=flat-square" alt="Automation"/>
-</p>
-
-## 📊 GitHub at a glance
+## ◈ MY TOOLKIT
 
 <div align="center">
-  <img height="165" src="https://github-readme-stats.vercel.app/api?username=doog-listener&show_icons=true&hide_border=true&theme=tokyonight&rank_icon=github&include_all_commits=true" alt="GitHub statistics"/>
-  <img height="165" src="https://streak-stats.demolab.com?user=doog-listener&theme=tokyonight&hide_border=true" alt="GitHub contribution streak"/>
+  <img src="https://skillicons.dev/icons?i=python,js,html,css,git,github,linux,vscode,fastapi,pytorch&amp;theme=dark" alt="Python, JavaScript, HTML, CSS, Git, GitHub, Linux, VS Code, FastAPI and PyTorch"/>
 </div>
 
 <div align="center">
-  <img width="80%" src="https://github-readme-activity-graph.vercel.app/graph?username=doog-listener&theme=tokyo-night&hide_border=true&area=true" alt="GitHub activity graph"/>
+  <img src="https://img.shields.io/badge/CYBERSECURITY-0f766e?style=flat-square" alt="Cybersecurity"/>
+  <img src="https://img.shields.io/badge/APPLIED%20AI-2563eb?style=flat-square" alt="Applied AI"/>
+  <img src="https://img.shields.io/badge/BACKEND-6d28d9?style=flat-square" alt="Backend development"/>
+  <img src="https://img.shields.io/badge/AUTOMATION-334155?style=flat-square" alt="Automation"/>
+</div>
+
+## ◈ GITHUB TELEMETRY
+
+<div align="center">
+  <img height="170" src="https://github-readme-stats.vercel.app/api?username=doog-listener&amp;show_icons=true&amp;hide_border=true&amp;theme=tokyonight&amp;rank_icon=github&amp;include_all_commits=true" alt="GitHub statistics"/>
+  <img height="170" src="https://streak-stats.demolab.com?user=doog-listener&amp;theme=tokyonight&amp;hide_border=true&amp;ring=22d3ee&amp;fire=a78bfa&amp;currStreakLabel=22d3ee" alt="GitHub contribution streak"/>
 </div>
 
 <div align="center">
-  <img width="90%" src="https://github-profile-trophy.vercel.app/?username=doog-listener&theme=tokyonight&no-frame=true&no-bg=true&margin-w=6" alt="GitHub trophies"/>
+  <img width="96%" src="https://github-readme-activity-graph.vercel.app/graph?username=doog-listener&amp;theme=tokyo-night&amp;hide_border=true&amp;area=true&amp;bg_color=0d1117&amp;color=c9d1d9&amp;line=22d3ee&amp;point=a78bfa" alt="GitHub activity graph"/>
 </div>
 
-## 🌱 What I'm exploring
+<div align="center">
+  <img width="96%" src="https://github-profile-trophy.vercel.app/?username=doog-listener&amp;theme=algolia&amp;no-frame=true&amp;no-bg=true&amp;column=7" alt="GitHub profile trophies"/>
+</div>
 
-**Secure software · Applied AI/ML · Backend engineering · Explainable systems · Developer tooling**
+## ◈ CURRENTLY EXPLORING
+
+`SECURE SOFTWARE` · `APPLIED AI/ML` · `EXPLAINABLE SYSTEMS` · `BACKEND ENGINEERING` · `AUTOMATION`
 
 ---
 
 <div align="center">
-
-### Build with curiosity. Ship with clarity.
-
-<img width="100%" src="https://capsule-render.vercel.app/api?type=waving&color=0:7C3AED,45:2563EB,100:0F766E&height=120&section=footer" alt="Decorative gradient footer"/>
-
+  <h3>BUILD WITH CURIOSITY. SHIP WITH CLARITY.</h3>
+  <img src="https://raw.githubusercontent.com/doog-listener/doog-listener/main/assets/profile-footer.svg" width="100%" alt="Stay curious, keep shipping"/>
 </div>
