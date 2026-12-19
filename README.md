@@ -1,23 +1,29 @@
 <div align="center">
 
-# AegisSOC
+<a href="https://aegis-soc-security.vercel.app/">
+  <img width="100%" src="https://capsule-render.vercel.app/api?type=waving&color=0:020617,38:0F766E,72:2563EB,100:7C3AED&height=235&section=header&text=AegisSOC&fontSize=78&fontColor=E2E8F0&animation=twinkling&fontAlignY=37&desc=Multi-Vector%20Static%20Threat%20Triage&descAlignY=59&descSize=18" alt="AegisSOC animated gradient banner"/>
+</a>
 
-### See the signal. Understand the file. Make a better call.
+<img src="https://readme-typing-svg.demolab.com?font=JetBrains+Mono&weight=500&size=16&duration=2600&pause=900&color=22D3EE&center=true&vCenter=true&width=850&lines=PE+%E2%80%A2+Raster+Image+%E2%80%A2+PDF+Inspection;Explainable+ResNet-50+%2B+Grad-CAM;Edge+attachment+review+for+Gmail+%26+WhatsApp+Web" alt="Animated project tagline"/>
 
-**A multi-vector static file-triage prototype with a browser attachment review extension.**
+<p>
+  <a href="https://aegis-soc-security.vercel.app/"><img src="https://img.shields.io/badge/OPEN%20DASHBOARD-0F766E?style=for-the-badge&logo=vercel&logoColor=white" alt="Open dashboard"/></a>
+  <a href="https://teem5002-aegissoc-backend.hf.space/docs"><img src="https://img.shields.io/badge/EXPLORE%20API-2563EB?style=for-the-badge&logo=fastapi&logoColor=white" alt="Explore API"/></a>
+  <a href="docs/ARCHITECTURE.md"><img src="https://img.shields.io/badge/VIEW%20ARCHITECTURE-7C3AED?style=for-the-badge&logo=mermaid&logoColor=white" alt="View architecture"/></a>
+</p>
 
-AegisSOC examines Windows PE files, raster images, and PDF documents using three different inspection paths, then presents evidence and a review recommendation in a web dashboard and an Edge extension.
-
-![Python 3.11](https://img.shields.io/badge/Python-3.11-3776AB?logo=python&logoColor=white)
-![FastAPI](https://img.shields.io/badge/API-FastAPI-009688?logo=fastapi&logoColor=white)
-![Edge Manifest V3](https://img.shields.io/badge/Browser-Manifest%20V3-0078D7?logo=microsoftedge&logoColor=white)
-![Project status](https://img.shields.io/badge/status-research%20prototype-orange)
-
-[Live dashboard](https://aegis-soc-security.vercel.app/) · [API documentation](https://teem5002-aegissoc-backend.hf.space/docs) · [Architecture](docs/ARCHITECTURE.md) · [Demo guide](docs/DEMO_GUIDE.md)
+<p>
+  <img src="https://img.shields.io/github/stars/doog-listener/AegisSOC?style=for-the-badge&logo=github&label=STARS&color=7C3AED" alt="GitHub stars"/>
+  <img src="https://img.shields.io/github/forks/doog-listener/AegisSOC?style=for-the-badge&logo=git&label=FORKS&color=2563EB" alt="GitHub forks"/>
+  <img src="https://img.shields.io/github/last-commit/doog-listener/AegisSOC?style=for-the-badge&logo=github&color=0F766E" alt="Last commit"/>
+  <img src="https://img.shields.io/github/actions/workflow/status/doog-listener/AegisSOC/quality.yml?branch=main&style=for-the-badge&logo=githubactions&label=CI" alt="CI status"/>
+</p>
 
 </div>
 
 ---
+
+
 
 > [!IMPORTANT]
 > **AegisSOC is a research prototype, not a production antivirus or endpoint-protection product.** It performs static triage only. It does not execute or detonate files, provide operating-system quarantine, isolate devices, or guarantee that a file is safe. Treat every result as one signal in a wider security workflow.
