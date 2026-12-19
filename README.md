@@ -1,19 +1,23 @@
 <div align="center">
 
-# AegisSOC
+<a href="https://aegis-soc-security.vercel.app/">
+  <img src="assets/aegissoc-hero.svg" width="100%" alt="AegisSOC - Multi-Vector Threat Triage"/>
+</a>
 
-### See the signal. Understand the file. Make a better call.
+<p>
+  <a href="https://aegis-soc-security.vercel.app/"><img src="https://img.shields.io/badge/OPEN%20DASHBOARD-0F766E?style=for-the-badge&amp;logo=vercel&amp;logoColor=white" alt="Open dashboard"/></a>
+  <a href="https://teem5002-aegissoc-backend.hf.space/docs"><img src="https://img.shields.io/badge/EXPLORE%20API-2563EB?style=for-the-badge&amp;logo=fastapi&amp;logoColor=white" alt="Explore API"/></a>
+  <a href="docs/ARCHITECTURE.md"><img src="https://img.shields.io/badge/VIEW%20ARCHITECTURE-7C3AED?style=for-the-badge&amp;logo=mermaid&amp;logoColor=white" alt="View architecture"/></a>
+</p>
 
-**A multi-vector static file-triage prototype with a browser attachment review extension.**
+<p>
+  <img src="https://img.shields.io/github/stars/doog-listener/AegisSOC?style=for-the-badge&amp;logo=github&amp;label=STARS&amp;color=7C3AED" alt="GitHub stars"/>
+  <img src="https://img.shields.io/github/forks/doog-listener/AegisSOC?style=for-the-badge&amp;logo=git&amp;label=FORKS&amp;color=2563EB" alt="GitHub forks"/>
+  <img src="https://img.shields.io/github/last-commit/doog-listener/AegisSOC?style=for-the-badge&amp;logo=github&amp;color=0F766E" alt="Last commit"/>
+  <img src="https://img.shields.io/github/actions/workflow/status/doog-listener/AegisSOC/quality.yml?branch=main&amp;style=for-the-badge&amp;logo=githubactions&amp;label=CI" alt="CI status"/>
+</p>
 
-AegisSOC examines Windows PE files, raster images, and PDF documents using three different inspection paths, then presents evidence and a review recommendation in a web dashboard and an Edge extension.
-
-![Python 3.11](https://img.shields.io/badge/Python-3.11-3776AB?logo=python&logoColor=white)
-![FastAPI](https://img.shields.io/badge/API-FastAPI-009688?logo=fastapi&logoColor=white)
-![Edge Manifest V3](https://img.shields.io/badge/Browser-Manifest%20V3-0078D7?logo=microsoftedge&logoColor=white)
-![Project status](https://img.shields.io/badge/status-research%20prototype-orange)
-
-[Live dashboard](https://aegis-soc-security.vercel.app/) · [API documentation](https://teem5002-aegissoc-backend.hf.space/docs) · [Architecture](docs/ARCHITECTURE.md) · [Demo guide](docs/DEMO_GUIDE.md)
+**See the signal. Understand the file. Make a better call.**
 
 </div>
 
