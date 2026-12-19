@@ -5,7 +5,7 @@ import numpy as np
 from PIL import Image
 
 from modules.converter import bytes_to_matrix_image
-from modules.media_inspector import calculate_shannon_entropy, extract_lsb_text
+from modules.media_inspector import calculate_shannon_entropy, extract_lsb_text, inspect_raster_image
 from modules.router import detect_extension_spoofing, inspect_magic_bytes
 
 
@@ -68,3 +68,15 @@ def test_lsb_sampler_recovers_known_marker():
         red[bit_index] = (red[bit_index] & 0xFE) | bit
     carrier[:, :, 0] = red.reshape((64, 64))
     assert extract_lsb_text(image_bytes(carrier)).startswith('AEGIS_DEMO')
+
+def test_single_decode_media_inspector_matches_legacy_entropy_and_lsb_results():
+    image = np.full((64, 64, 3), 80, dtype=np.uint8)
+    payload = image_bytes(image, fmt="JPEG")
+    old_entropy, old_risk = calculate_shannon_entropy(payload)
+    old_lsb = extract_lsb_text(payload)
+    entropy, risk, lsb, preview = inspect_raster_image(payload)
+    assert abs(entropy - old_entropy) < 1e-9
+    assert risk == old_risk
+    assert lsb == old_lsb
+    assert preview.mode == "RGB"
+    assert preview.size == (64, 64)

@@ -1,4 +1,6 @@
+import asyncio
 import io
+import logging
 import os
 import re
 import threading
@@ -14,10 +16,14 @@ from modules.router import inspect_magic_bytes, detect_extension_spoofing
 from modules.converter import bytes_to_matrix_image
 from modules.classifier import MalwareClassifier
 from modules.explainability import generate_gradcam_base64, image_to_base64
-from modules.media_inspector import calculate_shannon_entropy, extract_lsb_text
+from modules.media_inspector import inspect_raster_image
 
 
-APP_VERSION = "2.7.0"
+APP_VERSION = "2.8.0"
+MAX_IMAGE_PIXELS = 40_000_000
+Image.MAX_IMAGE_PIXELS = MAX_IMAGE_PIXELS
+LOGGER = logging.getLogger("aegissoc")
+ANALYSIS_SEMAPHORE = asyncio.Semaphore(2)
 MAX_UPLOAD_BYTES = 20 * 1024 * 1024
 MAX_BATCH_FILES = 12
 MAX_BATCH_TOTAL_BYTES = 40 * 1024 * 1024
@@ -90,11 +96,11 @@ def _pdf_structural_scan(file_bytes: bytes, filename: str, spoofed: bool) -> dic
     )
 
     if severe_combination:
-        risk, verdict = "CRITICAL", "SUSPICIOUS PDF — ACTIVE PAYLOAD INDICATORS"
+        risk, verdict = "CRITICAL", "HIGH-RISK PDF STRUCTURAL INDICATORS"
     elif markers:
-        risk, verdict = "MEDIUM", "SUSPICIOUS PDF — STRUCTURAL INDICATORS"
+        risk, verdict = "MEDIUM", "PDF STRUCTURAL INDICATORS — REVIEW"
     else:
-        risk, verdict = "LOW", "NO HIGH-RISK PDF TOKENS FOUND"
+        risk, verdict = "UNKNOWN", "NO SELECTED PDF TOKENS FOUND — REVIEW REQUIRED"
 
     result = {
         "threat_vector": "Vector C (PDF Structural Inspection)",
@@ -109,11 +115,20 @@ def _pdf_structural_scan(file_bytes: bytes, filename: str, spoofed: bool) -> dic
         "binary_matrix_base64": None,
         "gradcam_heatmap_base64": None,
         "media_metrics": None,
+        "inspection_coverage": {
+            "original_size_bytes": len(file_bytes),
+            "inspected_bytes": len(file_bytes),
+            "complete": True,
+            "method": "visible-byte token scan",
+        },
+        "automatic_release_eligible": False,
+        "triage_status": "REVIEW_REQUIRED",
         "document_metrics": {
             "page_count_estimate": page_count,
             "indicators": markers,
             "embedded_executable_marker": embedded_exe,
-            "inspection_scope": "Visible PDF tokens only; compressed/obfuscated objects may not be inspected.",
+            "full_object_scan": False,
+            "inspection_scope": "Visible PDF tokens only; compressed/obfuscated object streams are not decoded.",
         },
     }
     result["ai_analysis"] = generate_ai_soc_briefing(result)
@@ -132,16 +147,15 @@ def generate_ai_soc_briefing(triage_data: dict) -> dict:
         confidence = triage_data.get("confidence")
         confidence_text = f"{confidence}% top-family confidence" if confidence is not None else "no model confidence available"
 
-        if risk == "CRITICAL":
+        if risk in {"HIGH", "CRITICAL"}:
             points.append(
-                f"The ResNet-50 family classifier produced a high-confidence match to '{family}' ({confidence_text})."
+                f"The ResNet-50 family classifier produced a high-confidence family match to '{family}' ({confidence_text})."
             )
             points.append(
                 "Grad-CAM highlights image regions that contributed to the model's family score; it is an attribution map, not proof of malicious code."
             )
             action = (
-                "RECOMMENDED: Isolate the sample in a controlled analysis environment, preserve its hash, "
-                "and escalate for independent endpoint and sandbox verification."
+                "RECOMMENDED: Hold the sample, preserve its hash, and verify with an independent endpoint or sandbox tool."
             )
         elif risk == "MEDIUM":
             points.append(
@@ -150,25 +164,26 @@ def generate_ai_soc_briefing(triage_data: dict) -> dict:
             action = "RECOMMENDED: Do not execute; verify provenance and obtain a second detection signal."
         else:
             points.append(
-                f"The model did not exceed its 70% family-confidence triage threshold ({confidence_text})."
+                f"The model did not produce a reliable closed-set family match ({confidence_text})."
             )
             points.append(
-                "This is BENIGN / UNKNOWN triage, not a cryptographic guarantee that the executable is safe."
+                "This result is UNKNOWN, not benign. The closed-set model cannot determine whether an unseen or legitimate executable is safe."
             )
-            action = "RECOMMENDED: Treat as unclassified; verify source and use standard endpoint protection."
+            action = "RECOMMENDED: Hold for analyst review; verify provenance and use independent endpoint protection."
     elif "PDF" in vector:
         metrics = triage_data.get("document_metrics") or {}
         indicators = metrics.get("indicators") or []
         if risk == "CRITICAL":
-            points.append("The PDF contains high-risk active-content or embedded-executable indicators.")
-            action = "RECOMMENDED: Hold the document, do not open it, and escalate for isolated PDF analysis."
+            points.append("The PDF contains a high-risk combination of selected active-content indicators.")
+            points.append("This is a structural signal, not proof that an exploit executed.")
+            action = "RECOMMENDED: Hold the document and escalate for full PDF object analysis in an isolated workflow."
         elif risk == "MEDIUM":
-            points.append("The PDF contains potentially active or externally linked structural indicators: " + ", ".join(indicators) + ".")
+            points.append("The PDF contains selected structural indicators: " + ", ".join(indicators) + ".")
             action = "RECOMMENDED: Hold for analyst review and verify the sender before opening."
         else:
-            points.append("No high-risk PDF tokens were found in the visible document bytes.")
-            points.append("This limited string-level scan cannot rule out compressed or obfuscated PDF content.")
-            action = "RECOMMENDED: Use normal document security controls; this scan alone is not a safety guarantee."
+            points.append("No selected indicators were found in the visible PDF bytes.")
+            points.append("Compressed or obfuscated objects are not decoded, so the document remains unverified.")
+            action = "RECOMMENDED: Keep the document on hold until a full-object PDF parser or independent analysis is used."
     else:
         metrics = triage_data.get("media_metrics") or {}
         entropy = metrics.get("shannon_entropy", 0.0)
@@ -203,10 +218,26 @@ def generate_ai_soc_briefing(triage_data: dict) -> dict:
 
 
 def apply_spoofing_severity(result: dict) -> dict:
-    """A content/extension mismatch must never remain a benign verdict."""
-    if result.get("extension_spoofed") and result.get("risk_level") == "LOW":
+    """Apply a conservative, explicit release policy after vector-specific analysis."""
+    if result.get("extension_spoofed") and result.get("risk_level") in {"LOW", "UNKNOWN"}:
         result["risk_level"] = "MEDIUM"
         result["verdict"] = "SUSPICIOUS / EXTENSION SPOOFING"
+
+    coverage = result.get("inspection_coverage") or {"complete": False}
+    vector = str(result.get("threat_vector") or "")
+    media_metrics = result.get("media_metrics") or {}
+    lsb_sample = str(media_metrics.get("lsb_extracted_sample") or "")
+    readable_lsb = bool(lsb_sample and lsb_sample != "No readable LSB text in sampled pixels.")
+    eligible = (
+        vector.startswith("Vector B")
+        and result.get("risk_level") == "LOW"
+        and coverage.get("complete") is True
+        and not result.get("extension_spoofed")
+        and not readable_lsb
+    )
+    result["automatic_release_eligible"] = bool(eligible)
+    result["triage_status"] = "NO_CONFIGURED_INDICATORS" if eligible else "REVIEW_REQUIRED"
+    result["inspection_coverage"] = coverage
     result["ai_analysis"] = generate_ai_soc_briefing(result)
     return result
 
@@ -269,20 +300,19 @@ def evaluate_single_file(file_bytes: bytes, filename: str, analysis_mode: str = 
         return apply_spoofing_severity(_pdf_structural_scan(file_bytes, filename, spoofed))
 
     if selected_type == "media":
-        entropy, entropy_risk = calculate_shannon_entropy(file_bytes)
-        lsb_sample = extract_lsb_text(file_bytes)
-        with Image.open(io.BytesIO(file_bytes)) as source:
-            source.load()
-            media_image = source.convert("RGB")
-        media_image = media_image.resize((224, 224))
+        entropy, entropy_risk, lsb_sample, media_image = inspect_raster_image(file_bytes)
+        media_image = media_image.resize((224, 224), Image.Resampling.BILINEAR)
         media_b64 = image_to_base64(media_image)
 
         if entropy_risk.startswith("HIGH"):
             risk, verdict = "HIGH", "HIGH-ENTROPY MEDIA — INSPECT"
         elif entropy_risk.startswith("MEDIUM"):
-            risk, verdict = "MEDIUM", "SUSPICIOUS MEDIA — REVIEW"
+            risk, verdict = "MEDIUM", "MEDIA ENTROPY INDICATOR — REVIEW"
         else:
-            risk, verdict = "LOW", "BENIGN MEDIA — NO HIGH-ENTROPY INDICATOR"
+            risk, verdict = "LOW", "NO CONFIGURED MEDIA INDICATOR FOUND"
+
+        if lsb_sample and lsb_sample != "No readable LSB text in sampled pixels." and risk == "LOW":
+            risk, verdict = "MEDIUM", "READABLE LSB SAMPLE — REVIEW"
 
         result = {
             "threat_vector": "Vector B (Auxiliary Media Inspection)",
@@ -300,6 +330,12 @@ def evaluate_single_file(file_bytes: bytes, filename: str, analysis_mode: str = 
                 "shannon_entropy": round(entropy, 4),
                 "entropy_risk": entropy_risk,
                 "lsb_extracted_sample": lsb_sample,
+            },
+            "inspection_coverage": {
+                "original_size_bytes": len(file_bytes),
+                "inspected_bytes": len(file_bytes),
+                "complete": True,
+                "method": "decoded full raster pixel plane",
             },
         }
         return apply_spoofing_severity(result)
@@ -328,6 +364,8 @@ def evaluate_single_file(file_bytes: bytes, filename: str, analysis_mode: str = 
             raise RuntimeError(f"Model inference or Grad-CAM failed: {type(exc).__name__}: {exc}") from exc
 
         detected_family = prediction["family"]
+        inspected_bytes = min(len(file_bytes), 256 * 1024)
+        binary_projection_complete = len(file_bytes) <= 256 * 1024
         result = {
             "threat_vector": "Executable Binary Analysis",
             "filename": filename,
@@ -341,6 +379,12 @@ def evaluate_single_file(file_bytes: bytes, filename: str, analysis_mode: str = 
             "binary_matrix_base64": f"data:image/png;base64,{matrix_b64}",
             "gradcam_heatmap_base64": f"data:image/png;base64,{heatmap_b64}",
             "media_metrics": None,
+            "inspection_coverage": {
+                "original_size_bytes": len(file_bytes),
+                "inspected_bytes": inspected_bytes,
+                "complete": binary_projection_complete,
+                "method": "first 256 KiB byte projection",
+            },
             "triage_note": (
                 "The score is the model's top softmax family confidence. "
                 "The 70%/80% bands are heuristic triage thresholds and are not calibrated malware probabilities."
@@ -373,18 +417,23 @@ async def analyze_file(
         raise HTTPException(status_code=400, detail="Empty file uploaded.")
 
     try:
-        return await run_in_threadpool(
-            evaluate_single_file,
-            file_bytes,
-            file.filename or "unknown_file",
-            analysis_mode,
-        )
+        async with ANALYSIS_SEMAPHORE:
+            return await run_in_threadpool(
+                evaluate_single_file,
+                file_bytes,
+                file.filename or "unknown_file",
+                analysis_mode,
+            )
     except ValueError as exc:
         raise HTTPException(status_code=415, detail=str(exc))
     except HTTPException:
         raise
-    except Exception as exc:
-        raise HTTPException(status_code=500, detail=f"Analysis failed: {type(exc).__name__}: {exc}")
+    except Exception:
+        LOGGER.exception("AegisSOC single-file analysis failed")
+        raise HTTPException(
+            status_code=500,
+            detail="Analysis failed. The file was not approved; retry or use manual review.",
+        )
 
 
 @app.post("/api/analyze/batch")
@@ -412,9 +461,10 @@ async def analyze_batch(
             if not file_bytes:
                 raise ValueError("Empty file uploaded.")
 
-            result = await run_in_threadpool(
-                evaluate_single_file, file_bytes, filename, analysis_mode
-            )
+            async with ANALYSIS_SEMAPHORE:
+                result = await run_in_threadpool(
+                    evaluate_single_file, file_bytes, filename, analysis_mode
+                )
             metrics = result.get("media_metrics") or {}
             batch_data.append(
                 {
@@ -428,6 +478,9 @@ async def analyze_batch(
                     "malware_family": result["malware_family"],
                     "confidence": result["confidence"],
                     "shannon_entropy": metrics.get("shannon_entropy"),
+                    "triage_status": result["triage_status"],
+                    "automatic_release_eligible": result["automatic_release_eligible"],
+                    "inspection_coverage": result["inspection_coverage"],
                     "error": None,
                 }
             )
@@ -445,7 +498,10 @@ async def analyze_batch(
                     "malware_family": None,
                     "confidence": None,
                     "shannon_entropy": None,
-                    "error": f"{type(exc).__name__}: {exc}",
+                    "triage_status": "REVIEW_REQUIRED",
+                    "automatic_release_eligible": False,
+                    "inspection_coverage": {"complete": False},
+                    "error": "Analysis failed; manual review is required.",
                 }
             )
 

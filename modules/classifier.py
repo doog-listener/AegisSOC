@@ -73,11 +73,11 @@ class MalwareClassifier:
         family_name = self.classes[pred_idx]
 
         if confidence_percent >= 80.0:
-            verdict, risk_level = "MALICIOUS", "CRITICAL"
+            verdict, risk_level = "HIGH-CONFIDENCE FAMILY MATCH — REVIEW", "HIGH"
         elif confidence_percent >= self.confidence_threshold * 100.0:
-            verdict, risk_level = "SUSPICIOUS", "MEDIUM"
+            verdict, risk_level = "FAMILY MATCH CANDIDATE — REVIEW", "MEDIUM"
         else:
-            verdict, risk_level = "BENIGN / UNKNOWN", "LOW"
+            verdict, risk_level = "NO RELIABLE FAMILY MATCH — UNKNOWN", "UNKNOWN"
 
         return {
             "pred_idx": pred_idx,
