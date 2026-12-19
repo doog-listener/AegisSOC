@@ -2,7 +2,7 @@
 
 <img src="https://raw.githubusercontent.com/doog-listener/doog-listener/main/assets/profile-hero.svg" width="100%" alt="Meet Bhavsar - Computer Engineering, Cybersecurity, Applied AI and Software"/>
 
-<img src="https://readme-typing-svg.demolab.com?font=JetBrains+Mono&amp;weight=500&amp;size=17&amp;duration=2600&amp;pause=850&amp;color=22D3EE&amp;center=true&amp;vCenter=true&amp;width=900&amp;lines=Building+useful+software%2C+one+project+at+a+time.;Exploring+Cybersecurity+%7C+Applied+AI%2FML+%7C+Backend+Engineering.;Turning+ideas+into+working+systems." alt="Animated developer tagline"/>
+<img src="https://raw.githubusercontent.com/doog-listener/doog-listener/main/assets/profile-tagline.svg" width="96%" alt="Animated developer tagline"/>
 
 <p>
   <a href="https://github.com/doog-listener"><img src="https://img.shields.io/badge/GitHub-doog--listener-0b1220?style=for-the-badge&amp;logo=github&amp;logoColor=white" alt="GitHub profile"/></a>
