@@ -186,8 +186,8 @@ Single-file uploads use multipart form fields file and optional analysis_mode (a
 - **Web dashboard:** https://aegis-soc-security.vercel.app/
 - **API / Hugging Face Space:** https://teem5002-aegissoc-backend.hf.space/
 - **API docs:** https://teem5002-aegissoc-backend.hf.space/docs
+- **Edge extension source version:** https://microsoftedge.microsoft.com/addons/detail/aegissoc-edge-interceptor/dkkddhfhppmokijklebaipfbpofeidce
 - **Backend source version:** 2.8.0
-- **Edge extension source version:** 2.8.1 release candidate
 
 Source versions and the version currently published in Microsoft Edge Add-ons are separate release tracks. Check Partner Center for the live Store version; do not assume a source-branch version is already published.
 
