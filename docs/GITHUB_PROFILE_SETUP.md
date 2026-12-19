@@ -5,6 +5,7 @@ The special profile repository already exists: https://github.com/doog-listener/
 Its README is now the live profile README. The custom artwork lives in that repository's assets folder:
 
 - `assets/profile-hero.svg` — animated neon/circuit header.
+- `assets/profile-tagline.svg` — animated rotating developer tagline.
 - `assets/profile-footer.svg` — animated circuit footer.
 - `README.md` — profile content, projects, toolkit and public activity widgets.
 
