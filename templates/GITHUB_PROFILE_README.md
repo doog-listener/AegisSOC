@@ -67,11 +67,11 @@ I like taking ideas from rough prototypes to working systems: designing the flow
 </div>
 
 <div align="center">
-  <img width="96%" src="https://github-readme-activity-graph.vercel.app/graph?username=doog-listener&amp;theme=tokyo-night&amp;hide_border=true&amp;area=true&amp;bg_color=0d1117&amp;color=c9d1d9&amp;line=22d3ee&amp;point=a78bfa" alt="GitHub activity graph"/>
-</div>
 
-<div align="center">
-  <img width="96%" src="https://github-profile-trophy.vercel.app/?username=doog-listener&amp;theme=algolia&amp;no-frame=true&amp;no-bg=true&amp;column=7" alt="GitHub profile trophies"/>
+[**VIEW LIVE CONTRIBUTION HISTORY ↗**](https://github.com/doog-listener?tab=overview&amp;from=2023-10-05&amp;to=2026-12-31)
+
+<sub>Contribution activity is shown by GitHub's native profile graph. External graph and trophy widgets are intentionally omitted so the profile does not depend on third-party image uptime.</sub>
+
 </div>
 
 ## ◈ CURRENTLY EXPLORING
